@@ -90,7 +90,8 @@ data class RentalRow(
     @SerialName("gear_id") val gearId: Int,
     @SerialName("pickup_date") val pickupDate: String,
     @SerialName("return_date") val returnDate: String,
-    @SerialName("payment_method_id") val paymentMethodId: Int
+    @SerialName("payment_method_id") val paymentMethodId: Int,
+    @SerialName("user_id") val userId: String? = null
 ) {
     fun toRental() = Rental(
         id = requireNotNull(id) { "rentals row without id" },

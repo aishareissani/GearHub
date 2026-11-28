@@ -5,21 +5,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,17 +36,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import org.umn.gearhub.data.repository.BookingRepository
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
+import org.umn.gearhub.data.repository.BookingRepository
+import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.ui.components.AuthButton
 import org.umn.gearhub.ui.components.AuthTextField
 import org.umn.gearhub.ui.components.CategoryChip
@@ -48,6 +60,93 @@ import org.umn.gearhub.util.formatRupiah
 
 @Composable
 fun AddGearScreen(
+    ownerName: String,
+    isVerified: Boolean,
+    onUnverifiedClick: () -> Unit,
+    onBack: () -> Unit,
+    onPublished: (gearId: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    onHome: () -> Unit = onBack
+) {
+    if (!isVerified) {
+        UnverifiedContent(
+            onVerifyClick = onUnverifiedClick,
+            onBackHome = onHome,
+            modifier = modifier
+        )
+    } else {
+        AddGearForm(
+            ownerName = ownerName,
+            onBack = onBack,
+            onPublished = onPublished,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+private fun UnverifiedContent(
+    onVerifyClick: () -> Unit,
+    onBackHome: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Shield,
+            contentDescription = null,
+            tint = Color(0xFF1B3A63),
+            modifier = Modifier.size(72.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Verifikasi KTM dulu",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Fitur ini hanya untuk akun yang sudah terverifikasi.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onVerifyClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFFF5C542),
+                contentColor = Color.Black
+            )
+        ) {
+            Text("Verifikasi sekarang", fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = onBackHome) {
+            Text(
+                "Kembali ke Beranda",
+                textDecoration = TextDecoration.Underline,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddGearForm(
     ownerName: String,
     onBack: () -> Unit,
     onPublished: (gearId: Int) -> Unit,
@@ -251,5 +350,27 @@ private fun ChipGroup(label: String, error: String?, chips: @Composable () -> Un
 @Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun AddGearScreenPreview() {
-    GearHubTheme { AddGearScreen(ownerName = "Jane Doe", onBack = {}, onPublished = {}) }
+    GearHubTheme {
+        AddGearScreen(
+            ownerName = "Jane Doe",
+            isVerified = true,
+            onUnverifiedClick = {},
+            onBack = {},
+            onPublished = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun AddGearUnverifiedPreview() {
+    GearHubTheme {
+        AddGearScreen(
+            ownerName = "Jane Doe",
+            isVerified = false,
+            onUnverifiedClick = {},
+            onBack = {},
+            onPublished = {}
+        )
+    }
 }

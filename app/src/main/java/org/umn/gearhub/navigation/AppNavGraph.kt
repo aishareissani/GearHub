@@ -265,7 +265,10 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
         composable(Routes.ADD_GEAR) {
             AddGearScreen(
                 ownerName = currentUser?.name ?: "Pengguna GearHub",
+                isVerified = isVerified,
+                onUnverifiedClick = unverifiedHandler,
                 onBack = { navController.popBackStack() },
+                onHome = { onBottomNav(Routes.HOME) },
                 onPublished = { id ->
                     navController.navigate(Routes.detail(id)) {
                         popUpTo(Routes.ADD_GEAR) { inclusive = true }

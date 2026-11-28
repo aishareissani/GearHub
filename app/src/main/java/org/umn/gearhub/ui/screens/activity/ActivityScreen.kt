@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -17,14 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,8 +37,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -51,6 +59,7 @@ import org.umn.gearhub.util.formatDateRange
 import org.umn.gearhub.util.formatRupiah
 import org.umn.gearhub.util.rentalBadge
 import java.time.LocalDate
+import androidx.compose.foundation.layout.navigationBarsPadding
 
 private val tabLabels = listOf("Semua", "Aktif", "Menunggu", "Selesai")
 
@@ -63,6 +72,69 @@ fun ActivityScreen(
     isVerified: Boolean = true,
     onUnverifiedClick: () -> Unit = {}
 ) {
+    if (!isVerified) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                Icons.Outlined.Shield,
+                contentDescription = null,
+                tint = Color(0xFF1A365D),
+                modifier = Modifier.size(80.dp)
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Verifikasi KTM dulu",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Fitur ini hanya untuk akun yang sudah terverifikasi.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(32.dp))
+            Button(
+                onClick = onUnverifiedClick,
+                shape = MaterialTheme.shapes.medium,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Text(
+                    "Verifikasi sekarang",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            TextButton(onClick = { onBottomNav(Routes.HOME) }) {
+                Text(
+                    "Kembali ke Beranda",
+                    style = MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.Underline),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        return
+    }
+
+    // ... sisanya (selectedTab, rentals, Scaffold, dst.) tidak berubah
+
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     val rentals = when (selectedTab) {
@@ -78,8 +150,7 @@ fun ActivityScreen(
             BottomNavBar(
                 currentRoute = Routes.ACTIVITY,
                 onNavigate = onBottomNav,
-                isVerified = isVerified,
-                onUnverifiedClick = onUnverifiedClick
+                isVerified = isVerified
             )
         }
     ) { innerPadding ->

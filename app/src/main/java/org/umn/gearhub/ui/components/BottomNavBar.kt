@@ -67,10 +67,10 @@ fun BottomNavBar(
             items.forEach { item ->
                 val selected = currentRoute == item.route
                 val isLocked = !isVerified && (item.route == Routes.ADD_GEAR || item.route == Routes.ACTIVITY)
-                
+
                 val color = when {
                     selected -> MaterialTheme.colorScheme.primary
-                    isLocked -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f) // Samar-samar
+                    isLocked -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val interaction = remember { MutableInteractionSource() }
@@ -81,13 +81,7 @@ fun BottomNavBar(
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
-                            onClick = {
-                                if (isLocked) {
-                                    onUnverifiedClick()
-                                } else {
-                                    onNavigate(item.route)
-                                }
-                            }
+                            onClick = { onNavigate(item.route) }
                         )
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

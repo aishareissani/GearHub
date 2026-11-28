@@ -3,6 +3,7 @@ package org.umn.gearhub.data.repository
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import org.umn.gearhub.data.model.Rental
@@ -31,20 +32,18 @@ object RentalRepository {
     /** Row-level security returns only the signed-in user's rentals. */
     suspend fun load() {
         loadFailed = false
-        val fetched = runCatching {
+        val userId = supabase.auth.currentUserOrNull()?.id
+        list = runCatching {
             supabase.from("rentals")
-                .select { order("pickup_date", Order.DESCENDING) }
+                .select {
+                    if (userId != null) {
+                        filter { eq("user_id", userId) }
+                    }
+                    order("pickup_date", Order.DESCENDING)
+                }
                 .decodeList<RentalRow>()
                 .map(RentalRow::toRental)
         }.getOrDefault(emptyList())
-
-        val sampleRentals = listOf(
-            Rental(id = 991, gearId = 2, pickupDate = LocalDate.now().plusDays(2), returnDate = LocalDate.now().plusDays(4)), // Menunggu
-            Rental(id = 992, gearId = 1, pickupDate = LocalDate.now().minusDays(1), returnDate = LocalDate.now().plusDays(2)), // Berlangsung
-            Rental(id = 993, gearId = 3, pickupDate = LocalDate.now().minusDays(5), returnDate = LocalDate.now().minusDays(2))  // Selesai
-        )
-
-        list = (fetched + sampleRentals).distinctBy { it.id }
     }
 
     suspend fun loadOrFlag() {
@@ -52,11 +51,13 @@ object RentalRepository {
     }
 
     suspend fun create(gearId: Int, pickup: LocalDate, returnDate: LocalDate, methodId: Int) {
+        val userId = supabase.auth.currentUserOrNull()?.id
         val row = RentalRow(
             gearId = gearId,
             pickupDate = pickup.toString(),
             returnDate = returnDate.toString(),
-            paymentMethodId = methodId
+            paymentMethodId = methodId,
+            userId = userId
         )
         val saved = supabase.from("rentals").insert(row) { select() }.decodeSingle<RentalRow>()
         list = listOf(saved.toRental()) + list
