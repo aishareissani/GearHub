@@ -68,7 +68,9 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     initialCategory: String? = null,
     activeLocation: GPSLocation? = null,
-    isUsingGPS: Boolean = false
+    isUsingGPS: Boolean = false,
+    isVerified: Boolean = true,
+    onUnverifiedClick: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -88,7 +90,14 @@ fun SearchScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
-        bottomBar = { BottomNavBar(currentRoute = Routes.SEARCH, onNavigate = onBottomNav) }
+        bottomBar = {
+            BottomNavBar(
+                currentRoute = Routes.SEARCH,
+                onNavigate = onBottomNav,
+                isVerified = isVerified,
+                onUnverifiedClick = onUnverifiedClick
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier

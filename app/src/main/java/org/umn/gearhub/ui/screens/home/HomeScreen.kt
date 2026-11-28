@@ -74,7 +74,9 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     currentUser: User? = null,
     activeLocation: GPSLocation? = null,
-    isUsingGPS: Boolean = false
+    isUsingGPS: Boolean = false,
+    isVerified: Boolean = true,
+    onUnverifiedClick: () -> Unit = {}
 ) {
     val nearby = remember(selectedLocation, activeLocation) {
         GearRepository.list
@@ -90,7 +92,14 @@ fun HomeScreen(
 
     Scaffold(
         modifier = modifier,
-        bottomBar = { BottomNavBar(currentRoute = Routes.HOME, onNavigate = onBottomNav) }
+        bottomBar = {
+            BottomNavBar(
+                currentRoute = Routes.HOME,
+                onNavigate = onBottomNav,
+                isVerified = isVerified,
+                onUnverifiedClick = onUnverifiedClick
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier

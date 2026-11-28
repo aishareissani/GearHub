@@ -37,6 +37,7 @@ import org.umn.gearhub.ui.screens.addgear.AddGearScreen
 import org.umn.gearhub.ui.screens.auth.AuthViewModel
 import org.umn.gearhub.ui.screens.auth.LoginScreen
 import org.umn.gearhub.ui.screens.auth.RegisterScreen
+import org.umn.gearhub.ui.screens.condition.ConditionScreen
 import org.umn.gearhub.ui.screens.detail.GearDetailScreen
 import org.umn.gearhub.ui.screens.home.HomeScreen
 import org.umn.gearhub.ui.screens.location.LocationScreen
@@ -55,6 +56,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     val authViewModel: AuthViewModel = viewModel()
     val locationViewModel: LocationViewModel = viewModel()
     val currentUser by authViewModel.currentUser.collectAsState()
+    val isVerified by authViewModel.isVerified.collectAsState()
+    val unverifiedHandler: () -> Unit = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } }
     var startRoute by remember { mutableStateOf<String?>(null) }
     var loadFailed by remember { mutableStateOf(false) }
     var loadAttempt by remember { mutableIntStateOf(0) }
@@ -146,6 +149,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 selectedLocation = selectedLocation,
                 activeLocation = activeLocation,
                 isUsingGPS = gpsActive,
+                isVerified = isVerified,
+                onUnverifiedClick = unverifiedHandler,
                 onLocationClick = {
                     navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                 },
@@ -181,6 +186,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 selectedLocation = selectedLocation,
                 activeLocation = activeLocation,
                 isUsingGPS = gpsActive,
+                isVerified = isVerified,
+                onUnverifiedClick = unverifiedHandler,
                 onLocationClick = {
                     navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                 },
@@ -222,12 +229,28 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
         composable(Routes.ACTIVITY) {
             ActivityScreen(
                 onRentalClick = { id -> navController.navigate(Routes.detail(id)) },
+                onConditionClick = { rentalId -> navController.navigate(Routes.condition(rentalId)) },
+                isVerified = isVerified,
+                onUnverifiedClick = unverifiedHandler,
                 onBottomNav = onBottomNav
+            )
+        }
+        composable(
+            route = Routes.CONDITION,
+            arguments = listOf(navArgument("rentalId") { type = NavType.IntType })
+        ) { backStackEntry ->
+            val rentalId = backStackEntry.arguments?.getInt("rentalId") ?: 0
+            ConditionScreen(
+                rentalId = rentalId,
+                onBack = { navController.popBackStack() },
+                onConfirm = { navController.popBackStack() }
             )
         }
         composable(Routes.PROFILE) {
             ProfileScreen(
                 currentUser = currentUser,
+                isVerified = isVerified,
+                onVerifyChanged = { authViewModel.setVerified(it) },
                 onAddGear = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
                 onActivity = { onBottomNav(Routes.ACTIVITY) },
                 onLogout = {

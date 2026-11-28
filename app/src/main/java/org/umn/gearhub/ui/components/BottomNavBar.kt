@@ -48,7 +48,9 @@ private val items = listOf(
 fun BottomNavBar(
     currentRoute: String,
     onNavigate: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isVerified: Boolean = true,
+    onUnverifiedClick: () -> Unit = {}
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -64,10 +66,12 @@ fun BottomNavBar(
         ) {
             items.forEach { item ->
                 val selected = currentRoute == item.route
-                val color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
+                val isLocked = !isVerified && (item.route == Routes.ADD_GEAR || item.route == Routes.ACTIVITY)
+                
+                val color = when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    isLocked -> MaterialTheme.colorScheme.outline.copy(alpha = 0.4f) // Samar-samar
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 }
                 val interaction = remember { MutableInteractionSource() }
 
@@ -77,7 +81,13 @@ fun BottomNavBar(
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
-                            onClick = { onNavigate(item.route) }
+                            onClick = {
+                                if (isLocked) {
+                                    onUnverifiedClick()
+                                } else {
+                                    onNavigate(item.route)
+                                }
+                            }
                         )
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
