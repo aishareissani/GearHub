@@ -70,7 +70,7 @@ fun ActivityScreen(
     onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier,
     isVerified: Boolean = true,
-    onUnverifiedClick: () -> Unit = {}
+    onStartVerification: () -> Unit = {}
 ) {
     if (!isVerified) {
         Column(
@@ -105,7 +105,7 @@ fun ActivityScreen(
             )
             Spacer(Modifier.height(32.dp))
             Button(
-                onClick = onUnverifiedClick,
+                onClick = onStartVerification,
                 shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.secondary,

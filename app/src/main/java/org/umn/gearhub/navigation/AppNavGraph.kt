@@ -47,6 +47,7 @@ import org.umn.gearhub.ui.screens.payment.SuccessScreen
 import org.umn.gearhub.ui.screens.profile.ProfileScreen
 import org.umn.gearhub.ui.screens.rent.RentScreen
 import org.umn.gearhub.ui.screens.search.SearchScreen
+import org.umn.gearhub.ui.screens.verification.KTMVerificationScreen
 import org.umn.gearhub.util.activeLocationOf
 import org.umn.gearhub.util.isGpsActive
 
@@ -226,12 +227,16 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 }
             )
         }
+        val startVerificationHandler: () -> Unit = {
+            navController.navigate(Routes.KTM_VERIFICATION) { launchSingleTop = true }
+        }
+
         composable(Routes.ACTIVITY) {
             ActivityScreen(
                 onRentalClick = { id -> navController.navigate(Routes.detail(id)) },
                 onConditionClick = { rentalId -> navController.navigate(Routes.condition(rentalId)) },
                 isVerified = isVerified,
-                onUnverifiedClick = unverifiedHandler,
+                onStartVerification = startVerificationHandler,
                 onBottomNav = onBottomNav
             )
         }
@@ -246,11 +251,20 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 onConfirm = { navController.popBackStack() }
             )
         }
+        composable(Routes.KTM_VERIFICATION) {
+            KTMVerificationScreen(
+                onBack = { navController.popBackStack() },
+                onVerified = {
+                    authViewModel.setVerified(true)
+                    navController.popBackStack()
+                }
+            )
+        }
         composable(Routes.PROFILE) {
             ProfileScreen(
                 currentUser = currentUser,
                 isVerified = isVerified,
-                onVerifyChanged = { authViewModel.setVerified(it) },
+                onStartVerification = startVerificationHandler,
                 onAddGear = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
                 onActivity = { onBottomNav(Routes.ACTIVITY) },
                 onLogout = {
@@ -266,7 +280,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
             AddGearScreen(
                 ownerName = currentUser?.name ?: "Pengguna GearHub",
                 isVerified = isVerified,
-                onUnverifiedClick = unverifiedHandler,
+                onUnverifiedClick = startVerificationHandler,
                 onBack = { navController.popBackStack() },
                 onHome = { onBottomNav(Routes.HOME) },
                 onPublished = { id ->

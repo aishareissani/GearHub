@@ -70,7 +70,7 @@ import org.umn.gearhub.util.initialsOf
 fun ProfileScreen(
     currentUser: User?,
     isVerified: Boolean,
-    onVerifyChanged: (Boolean) -> Unit,
+    onStartVerification: () -> Unit,
     onAddGear: () -> Unit,
     onActivity: () -> Unit,
     onLogout: () -> Unit,
@@ -119,7 +119,7 @@ fun ProfileScreen(
                 Spacer(Modifier.height(32.dp))
                 Button(
                     onClick = {
-                        onVerifyChanged(true)
+                        onStartVerification()
                         showVerificationPrompt = false
                     },
                     shape = MaterialTheme.shapes.medium,
@@ -199,7 +199,7 @@ fun ProfileScreen(
 
                 // Demo toggle badge (Tap name or status to toggle verification state easily for presentation)
                 Surface(
-                    onClick = { onVerifyChanged(!isVerified) },
+                    onClick = onStartVerification,
                     shape = PillShape,
                     color = if (isVerified) Color(0xFFE8F5E9) else Color(0xFFFFF8E1),
                     modifier = Modifier.padding(top = 4.dp)
@@ -247,7 +247,7 @@ fun ProfileScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             Surface(
-                                onClick = { showVerificationPrompt = true },
+                                onClick = onStartVerification,
                                 shape = MaterialTheme.shapes.small,
                                 color = MaterialTheme.colorScheme.secondary
                             ) {
@@ -426,7 +426,7 @@ private fun ProfileScreenPreview() {
         ProfileScreen(
             currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
             isVerified = false,
-            onVerifyChanged = {},
+            onStartVerification = {},
             onAddGear = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
         )
     }

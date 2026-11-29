@@ -73,6 +73,7 @@ dependencies {
     implementation(libs.ktor.client.okhttp)
     implementation(libs.play.services.location)
     implementation(libs.coil.compose)
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
 
