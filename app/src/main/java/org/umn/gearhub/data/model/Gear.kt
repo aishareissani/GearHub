@@ -4,6 +4,7 @@ import java.time.LocalDate
 
 data class Gear(
     val id: Int,
+    val ownerId: String? = null,
     val name: String,
     val category: GearCategory,
     val pricePerDay: Int,

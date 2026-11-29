@@ -72,6 +72,7 @@ fun ProfileScreen(
     isVerified: Boolean,
     onStartVerification: () -> Unit,
     onAddGear: () -> Unit,
+    onMyGears: () -> Unit,
     onActivity: () -> Unit,
     onLogout: () -> Unit,
     onBottomNav: (String) -> Unit,
@@ -268,8 +269,8 @@ fun ProfileScreen(
                     MenuRow(
                         icon = Icons.Default.Add,
                         label = "Gear saya",
-                        onClick = { if (isVerified) onAddGear() else showVerificationPrompt = true },
-                        locked = !isVerified
+                        onClick = onMyGears,
+                        locked = false
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     MenuRow(
@@ -412,7 +413,7 @@ private fun ProfileScreenPreview() {
             currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
             isVerified = false,
             onStartVerification = {},
-            onAddGear = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
+            onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
         )
     }
 }

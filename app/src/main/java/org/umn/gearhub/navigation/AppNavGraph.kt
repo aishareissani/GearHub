@@ -35,6 +35,7 @@ import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.ui.screens.activity.ActivityScreen
 import org.umn.gearhub.ui.screens.addgear.AddGearScreen
 import org.umn.gearhub.ui.screens.auth.AuthViewModel
+import io.github.jan.supabase.auth.auth
 import org.umn.gearhub.ui.screens.auth.LoginScreen
 import org.umn.gearhub.ui.screens.auth.RegisterScreen
 import org.umn.gearhub.ui.screens.condition.ConditionScreen
@@ -42,6 +43,7 @@ import org.umn.gearhub.ui.screens.detail.GearDetailScreen
 import org.umn.gearhub.ui.screens.home.HomeScreen
 import org.umn.gearhub.ui.screens.location.LocationScreen
 import org.umn.gearhub.ui.screens.location.LocationViewModel
+import org.umn.gearhub.ui.screens.mygears.MyGearsScreen
 import org.umn.gearhub.ui.screens.payment.PaymentScreen
 import org.umn.gearhub.ui.screens.payment.SuccessScreen
 import org.umn.gearhub.ui.screens.profile.ProfileScreen
@@ -266,6 +268,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 isVerified = isVerified,
                 onStartVerification = startVerificationHandler,
                 onAddGear = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
+                onMyGears = { navController.navigate(Routes.MY_GEARS) { launchSingleTop = true } },
                 onActivity = { onBottomNav(Routes.ACTIVITY) },
                 onLogout = {
                     authViewModel.logout()
@@ -274,6 +277,15 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     }
                 },
                 onBottomNav = onBottomNav
+            )
+        }
+        composable(Routes.MY_GEARS) {
+            MyGearsScreen(
+                currentUserId = org.umn.gearhub.data.remote.supabase.auth.currentUserOrNull()?.id,
+                ownerName = currentUser?.name ?: "Pengguna GearHub",
+                onBack = { navController.popBackStack() },
+                onGearClick = { id -> navController.navigate(Routes.detail(id)) },
+                onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } }
             )
         }
         composable(Routes.ADD_GEAR) {

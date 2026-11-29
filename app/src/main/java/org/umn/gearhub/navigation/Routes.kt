@@ -16,6 +16,7 @@ object Routes {
     const val SUCCESS = "success/{gearId}/{pickup}/{returnDate}/{methodId}"
     const val CONDITION = "condition/{rentalId}"
     const val KTM_VERIFICATION = "ktm_verification"
+    const val MY_GEARS = "my_gears"
 
     fun search(category: String? = null) =
         if (category == null) SEARCH else "search?category=$category"

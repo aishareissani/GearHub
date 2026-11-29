@@ -1,5 +1,6 @@
 package org.umn.gearhub.data.remote
 
+import io.github.jan.supabase.auth.auth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.umn.gearhub.R
@@ -12,6 +13,7 @@ import java.time.LocalDate
 @Serializable
 data class GearRow(
     val id: Int? = null,
+    @SerialName("owner_id") val ownerId: String? = null,
     val name: String,
     val category: String,
     @SerialName("price_per_day") val pricePerDay: Int,
@@ -29,6 +31,7 @@ data class GearRow(
 ) {
     fun toGear() = Gear(
         id = requireNotNull(id) { "gears row without id" },
+        ownerId = ownerId,
         name = name,
         category = GearCategory.valueOf(category),
         pricePerDay = pricePerDay,
@@ -47,6 +50,7 @@ data class GearRow(
 
     companion object {
         fun from(gear: Gear) = GearRow(
+            ownerId = supabase.auth.currentUserOrNull()?.id,
             name = gear.name,
             category = gear.category.name,
             pricePerDay = gear.pricePerDay,
@@ -60,7 +64,7 @@ data class GearRow(
             included = gear.included,
             availableFrom = gear.availableFrom.toString(),
             availableUntil = gear.availableUntil.toString(),
-            images = emptyList()
+            images = gear.images.map { it.toString() }
         )
     }
 }
