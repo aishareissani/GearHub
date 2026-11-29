@@ -196,21 +196,6 @@ fun ProfileScreen(
                     }
                 }
                 Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-
-                // Demo toggle badge (Tap name or status to toggle verification state easily for presentation)
-                Surface(
-                    onClick = onStartVerification,
-                    shape = PillShape,
-                    color = if (isVerified) Color(0xFFE8F5E9) else Color(0xFFFFF8E1),
-                    modifier = Modifier.padding(top = 4.dp)
-                ) {
-                    Text(
-                        text = if (isVerified) "✓ Akun Terverifikasi (Ketuk untuk ubah)" else "⚠ Belum Verifikasi (Ketuk untuk verif)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isVerified) Color(0xFF2E7D32) else Color(0xFFF57F17),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
             }
 
             // Unverified Warning Banner (Image 2)
