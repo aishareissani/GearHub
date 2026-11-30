@@ -4,30 +4,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.umn.gearhub.data.repository.GearRepository
+import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.GearHubHeader
+import org.umn.gearhub.ui.components.PrimaryButton
 
 @Composable
 fun MyGearsScreen(
@@ -47,23 +41,7 @@ fun MyGearsScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             Column(modifier = Modifier.statusBarsPadding()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                    }
-                    Text(
-                        "Gear Saya",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 8.dp)
-                    )
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
+                GearHubHeader(title = "Gear Saya", onBack = onBack)
             }
         }
     ) { innerPadding ->
@@ -71,25 +49,23 @@ fun MyGearsScreen(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Text(
-                        "Belum ada gear yang kamu sewakan",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    EmptyStateView(
+                        title = "Belum ada gear yang kamu sewakan",
+                        subtitle = "Tambahkan gear kamu agar bisa disewa oleh pengguna lain.",
+                        icon = Icons.Outlined.Inventory2
                     )
-                    Button(
-                        onClick = onAddGearClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
-                        shape = MaterialTheme.shapes.medium
-                    ) {
-                        Text("Tambah gear sekarang", fontWeight = FontWeight.Bold)
-                    }
+                    PrimaryButton(
+                        text = "Tambah gear sekarang",
+                        onClick = onAddGearClick
+                    )
                 }
             }
         } else {

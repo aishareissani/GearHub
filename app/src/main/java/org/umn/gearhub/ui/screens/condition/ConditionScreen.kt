@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -69,6 +68,7 @@ import kotlinx.coroutines.launch
 import org.umn.gearhub.data.remote.supabase
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
 
@@ -182,7 +182,8 @@ fun ConditionScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Button(
+                PrimaryButton(
+                    text = "Konfirmasi kondisi",
                     onClick = {
                         scope.launch {
                             isUploading = true
@@ -201,33 +202,10 @@ fun ConditionScreen(
                             isSuccess = true
                         }
                     },
-                    enabled = canConfirm && !isUploading,
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary,
-                        disabledContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
-                        disabledContentColor = MaterialTheme.colorScheme.onSecondary
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .height(52.dp)
-                ) {
-                    if (isUploading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onSecondary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(
-                            "Konfirmasi kondisi",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                    enabled = canConfirm,
+                    isLoading = isUploading,
+                    loadingText = ""
+                )
             }
         }
     ) { innerPadding ->
@@ -250,7 +228,7 @@ fun ConditionScreen(
                 Column {
                     Text(
                         "Cek kondisi",
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(

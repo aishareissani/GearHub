@@ -54,8 +54,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import org.umn.gearhub.data.repository.BookingRepository
 import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.ui.components.AuthButton
 import org.umn.gearhub.ui.components.AuthTextField
+import org.umn.gearhub.ui.components.GearHubHeader
+import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.RentValidator
@@ -139,26 +140,7 @@ fun RentContent(
             .statusBarsPadding()
             .imePadding()
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-            }
-            Text(
-                "Ajukan sewa",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        HorizontalDivider(
-            Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            thickness = 2.dp
-        )
+        GearHubHeader(title = "Ajukan sewa", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -293,11 +275,11 @@ fun RentContent(
                     style = MaterialTheme.typography.headlineSmall
                 )
             }
-            AuthButton(
+            PrimaryButton(
                 text = "Lanjut",
+                onClick = onSubmit,
                 isLoading = state.isLoading,
-                useMutedColor = state.phone.isEmpty(),
-                onClick = onSubmit
+                enabled = state.phone.isNotEmpty()
             )
         }
     }

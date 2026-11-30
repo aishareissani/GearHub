@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.ui.theme.Blue
 import org.umn.gearhub.ui.theme.Darker
+import org.umn.gearhub.util.DateUtils
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -45,7 +46,7 @@ internal fun GearDatePickerDialog(
 ) {
     val minDay = if (isStart) today else maxOf(today, startDay ?: today)
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = (if (isStart) startDay else endDay)?.times(DAY_MS),
+        initialSelectedDateMillis = (if (isStart) startDay else endDay)?.times(DateUtils.DAY_MILLIS),
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean =
                 Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate().toEpochDay() >= minDay

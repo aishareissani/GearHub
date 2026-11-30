@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.ui.components.CategoryChip
+import org.umn.gearhub.util.formatDate
 import org.umn.gearhub.util.formatRupiah
 import java.time.LocalDate
 
@@ -286,7 +287,7 @@ internal fun Step3Price(
     FormSection("Ketersediaan") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PickerField(
-                text = startDay?.let { LocalDate.ofEpochDay(it).format(DateFormat) },
+                text = startDay?.let { formatDate(LocalDate.ofEpochDay(it)) },
                 placeholder = "Tanggal mulai",
                 leadingIcon = Icons.Default.CalendarToday,
                 error = if (attempted) startError else null,
@@ -294,7 +295,7 @@ internal fun Step3Price(
                 modifier = Modifier.weight(1f)
             )
             PickerField(
-                text = endDay?.let { LocalDate.ofEpochDay(it).format(DateFormat) },
+                text = endDay?.let { formatDate(LocalDate.ofEpochDay(it)) },
                 placeholder = "Tanggal akhir",
                 leadingIcon = Icons.Default.CalendarToday,
                 error = if (attempted) endError else null,
@@ -399,7 +400,7 @@ internal fun Step4Review(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReviewRow(
                     "Ketersediaan",
-                    "${startDay?.let { LocalDate.ofEpochDay(it).format(DateFormat) }} - ${endDay?.let { LocalDate.ofEpochDay(it).format(DateFormat) }}"
+                    "${startDay?.let { formatDate(LocalDate.ofEpochDay(it)) }} - ${endDay?.let { formatDate(LocalDate.ofEpochDay(it)) }}"
                 )
                 ReviewRow("Lokasi pengambilan", location.orEmpty())
                 ReviewRow("Kondisi", condition.orEmpty())

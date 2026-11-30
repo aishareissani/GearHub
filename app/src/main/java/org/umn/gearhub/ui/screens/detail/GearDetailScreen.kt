@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import org.umn.gearhub.ui.components.PrimaryButton
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.model.GPSLocation
@@ -99,21 +100,10 @@ fun GearDetailScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                Button(
-                    onClick = { onRentClick(gear.id) },
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    ),
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Text("Ajukan sewa", style = MaterialTheme.typography.titleMedium)
-                }
+                PrimaryButton(
+                    text = "Ajukan sewa",
+                    onClick = { onRentClick(gear.id) }
+                )
             }
         }
     ) { innerPadding ->

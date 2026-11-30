@@ -61,10 +61,12 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.umn.gearhub.data.remote.supabase
+import org.umn.gearhub.ui.components.DashedPickerCard
+import org.umn.gearhub.ui.components.GearHubHeader
+import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.screens.addgear.FormField
 import org.umn.gearhub.ui.screens.addgear.FormSection
 import org.umn.gearhub.ui.screens.addgear.Stepper
-import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
 
 @Composable
@@ -191,23 +193,7 @@ fun KTMVerificationScreen(
             .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { goBack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-            }
-            Text(
-                "Verifikasi KTM",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp)
-            )
-        }
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        GearHubHeader(title = "Verifikasi KTM", onBack = { goBack() })
 
         Stepper(
             currentStep = currentStep,
@@ -226,7 +212,7 @@ fun KTMVerificationScreen(
             when (currentStep) {
                 1 -> {
                     Text("Ambil foto KTM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    PhotoPicker(
+                    DashedPickerCard(
                         uri = ktmUri,
                         icon = Icons.Default.CreditCard,
                         label = "Ambil foto KTM",
@@ -244,7 +230,7 @@ fun KTMVerificationScreen(
                 }
                 2 -> {
                     Text("Selfie dengan KTM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    PhotoPicker(
+                    DashedPickerCard(
                         uri = selfieUri,
                         icon = Icons.Default.Person,
                         label = "Ambil foto",
@@ -292,7 +278,8 @@ fun KTMVerificationScreen(
             Spacer(Modifier.height(4.dp))
         }
 
-        Button(
+        PrimaryButton(
+            text = if (currentStep == 3) "Kirim verifikasi" else "Lanjut",
             onClick = {
                 if (!canContinue) {
                     attempted = true
@@ -326,68 +313,9 @@ fun KTMVerificationScreen(
                 }
             },
             enabled = !isSubmitting && !isScanning,
-            shape = MaterialTheme.shapes.medium,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
-                disabledContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
-                disabledContentColor = MaterialTheme.colorScheme.onSecondary
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .height(52.dp)
-        ) {
-            if (isSubmitting || isScanning) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary, strokeWidth = 2.dp)
-                    Text(if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim...")
-                }
-            } else {
-                Text(
-                    text = if (currentStep == 3) "Kirim verifikasi" else "Lanjut",
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PhotoPicker(
-    uri: Uri?,
-    icon: ImageVector,
-    label: String,
-    isError: Boolean,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(200.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .dashedBorder(if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, 12.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        if (uri != null) {
-            AsyncImage(
-                model = uri,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(48.dp))
-                Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
-            }
-        }
+            isLoading = isSubmitting || isScanning,
+            loadingText = if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim..."
+        )
     }
 }
 
