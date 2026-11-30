@@ -37,10 +37,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.umn.gearhub.ui.theme.Blue
-import org.umn.gearhub.ui.theme.Dark
-import org.umn.gearhub.ui.theme.Darker
-import org.umn.gearhub.ui.theme.ErrorRed
 
 @Composable
 internal fun FormSection(title: String, content: @Composable () -> Unit) {
@@ -53,22 +49,22 @@ internal fun FormSection(title: String, content: @Composable () -> Unit) {
 @Composable
 internal fun ErrorText(message: String?) {
     if (message != null) {
-        Text(message, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+        Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
 internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = Blue,
-    unfocusedBorderColor = Dark,
-    errorBorderColor = ErrorRed,
-    focusedPlaceholderColor = Dark,
-    unfocusedPlaceholderColor = Dark,
-    errorPlaceholderColor = Dark,
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White,
-    errorContainerColor = Color.White,
-    errorSupportingTextColor = ErrorRed
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+    errorBorderColor = MaterialTheme.colorScheme.error,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.outline,
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline,
+    errorPlaceholderColor = MaterialTheme.colorScheme.outline,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    errorContainerColor = MaterialTheme.colorScheme.surface,
+    errorSupportingTextColor = MaterialTheme.colorScheme.error
 )
 
 @Composable
@@ -116,8 +112,8 @@ internal fun PickerField(
             readOnly = true,
             singleLine = true,
             placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            leadingIcon = { Icon(leadingIcon, null, tint = Darker) },
-            trailingIcon = trailingIcon?.let { icon -> { Icon(icon, null, tint = Darker) } },
+            leadingIcon = { Icon(leadingIcon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+            trailingIcon = trailingIcon?.let { icon -> { Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) } },
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
             shape = RoundedCornerShape(8.dp),
@@ -140,14 +136,14 @@ internal fun DashedAddButton(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .dashedBorder(Dark, 8.dp)
+            .dashedBorder(MaterialTheme.colorScheme.outline, 8.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Default.Add, null, tint = Darker, modifier = Modifier.size(18.dp))
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = Darker)
+            Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -172,7 +168,7 @@ internal fun OutlinedBox(content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, Dark, RoundedCornerShape(8.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
             .padding(12.dp)
     ) {
         Column { content() }
@@ -182,7 +178,7 @@ internal fun OutlinedBox(content: @Composable () -> Unit) {
 @Composable
 internal fun ReviewRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Darker)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp))
         Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, textAlign = TextAlign.End)
     }

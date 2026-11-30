@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Security
@@ -44,7 +43,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,9 +55,7 @@ import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.remote.supabase
 import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.ui.theme.ErrorRed
 import org.umn.gearhub.ui.theme.GearHubTheme
-import org.umn.gearhub.ui.theme.Yellow
 import org.umn.gearhub.util.AddGearValidator
 import java.time.LocalDate
 
@@ -108,7 +104,7 @@ private fun UnverifiedContent(
         Icon(
             imageVector = Icons.Default.Security,
             contentDescription = null,
-            tint = Color(0xFF1B3A63),
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(72.dp)
         )
         Spacer(Modifier.height(24.dp))
@@ -131,10 +127,10 @@ private fun UnverifiedContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(52.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFF5C542),
-                contentColor = Color.Black
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary
             )
         ) {
             Text("Verifikasi sekarang", fontWeight = FontWeight.SemiBold)
@@ -304,7 +300,7 @@ private fun AddGearWizard(
                 }
 
                 publishError?.let {
-                    Text(it, color = ErrorRed, style = MaterialTheme.typography.bodyMedium)
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -368,17 +364,17 @@ private fun AddGearWizard(
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 12.dp)
                     .height(52.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Yellow,
-                    contentColor = Color.Black,
-                    disabledContainerColor = Yellow.copy(alpha = 0.6f),
-                    disabledContentColor = Color.Black
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    disabledContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
+                    disabledContentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
                 if (isPublishing) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary, strokeWidth = 2.dp)
                         Text("Menyimpan...")
                     }
                 } else {

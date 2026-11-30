@@ -30,10 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import org.umn.gearhub.ui.theme.Blue
-import org.umn.gearhub.ui.theme.Dark
-import org.umn.gearhub.ui.theme.Darker
-import org.umn.gearhub.ui.theme.Light
 
 @Composable
 internal fun ScaffoldContent(
@@ -65,7 +61,7 @@ internal fun ScaffoldContent(
                 modifier = Modifier.padding(start = 4.dp)
             )
         }
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = Dark.copy(alpha = 0.5f))
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
         Stepper(
             currentStep = step,
@@ -95,8 +91,8 @@ internal fun Stepper(currentStep: Int, labels: List<String>, modifier: Modifier 
                             .background(
                                 when {
                                     index == 0 -> Color.Transparent
-                                    currentStep >= number -> Color.Black
-                                    else -> Dark
+                                    currentStep >= number -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.outline
                                 }
                             )
                     )
@@ -106,28 +102,28 @@ internal fun Stepper(currentStep: Int, labels: List<String>, modifier: Modifier 
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    isDone -> Blue
-                                    isCurrent -> Color.White
-                                    else -> Light
+                                    isDone -> MaterialTheme.colorScheme.primary
+                                    isCurrent -> MaterialTheme.colorScheme.surface
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
                                 }
                             )
                             .border(
                                 if (isCurrent) 2.dp else 1.dp,
                                 when {
-                                    isDone || isCurrent -> Blue
-                                    else -> Dark
+                                    isDone || isCurrent -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.outline
                                 },
                                 CircleShape
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isDone) {
-                            Icon(Icons.Default.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                         } else {
                             Text(
                                 number.toString(),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isCurrent) Blue else Dark,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -139,8 +135,8 @@ internal fun Stepper(currentStep: Int, labels: List<String>, modifier: Modifier 
                             .background(
                                 when {
                                     index == labels.lastIndex -> Color.Transparent
-                                    currentStep > number -> Color.Black
-                                    else -> Dark
+                                    currentStep > number -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.outline
                                 }
                             )
                     )
@@ -149,7 +145,7 @@ internal fun Stepper(currentStep: Int, labels: List<String>, modifier: Modifier 
                 Text(
                     label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isDone || isCurrent) Color.Black else Darker,
+                    color = if (isDone || isCurrent) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1
                 )

@@ -38,7 +38,6 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,11 +46,6 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.ui.components.CategoryChip
-import org.umn.gearhub.ui.theme.Blue
-import org.umn.gearhub.ui.theme.Dark
-import org.umn.gearhub.ui.theme.Darker
-import org.umn.gearhub.ui.theme.ErrorRed
-import org.umn.gearhub.ui.theme.Light
 import org.umn.gearhub.util.formatRupiah
 import java.time.LocalDate
 
@@ -83,12 +77,12 @@ internal fun Step1Info(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .border(1.dp, Dark, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
                     )
                     Surface(
                         onClick = { imageUris.remove(uri) },
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
@@ -97,7 +91,7 @@ internal fun Step1Info(
                         Icon(
                             Icons.Default.Close,
                             contentDescription = "Hapus foto",
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(3.dp)
                         )
                     }
@@ -107,7 +101,7 @@ internal fun Step1Info(
                 Box(
                     modifier = Modifier
                         .size(88.dp)
-                        .dashedBorder(if (attempted && photoError != null) ErrorRed else Dark, 8.dp)
+                        .dashedBorder(if (attempted && photoError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onAddPhoto() },
                     contentAlignment = Alignment.Center
@@ -116,8 +110,8 @@ internal fun Step1Info(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Default.Add, null, tint = Dark)
-                        Text("Tambah", style = MaterialTheme.typography.labelMedium, color = Dark)
+                        Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.outline)
+                        Text("Tambah", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                     }
                 }
             }
@@ -174,13 +168,13 @@ internal fun Step2Detail(
             Text(
                 "Nama spesifikasi",
                 style = MaterialTheme.typography.bodySmall,
-                color = Darker,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 "Deskripsi",
                 style = MaterialTheme.typography.bodySmall,
-                color = Darker,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(40.dp))
@@ -206,7 +200,7 @@ internal fun Step2Detail(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { specs.removeAt(index) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.Close, "Hapus", tint = Color.Black)
+                    Icon(Icons.Default.Close, "Hapus", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -229,7 +223,7 @@ internal fun Step2Detail(
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = { accessories.removeAt(index) }, modifier = Modifier.size(40.dp)) {
-                    Icon(Icons.Default.Close, "Hapus", tint = Color.Black)
+                    Icon(Icons.Default.Close, "Hapus", tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -279,13 +273,13 @@ internal fun Step3Price(
             placeholder = "Harga",
             error = if (attempted) priceError else null,
             keyboardType = KeyboardType.Number,
-            prefix = { Text("Rp", color = Color.Black, modifier = Modifier.padding(end = 8.dp)) },
-            suffix = { Text("/hari", color = Color.Black) }
+            prefix = { Text("Rp", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 8.dp)) },
+            suffix = { Text("/hari", color = MaterialTheme.colorScheme.onSurface) }
         )
         Text(
             "Rata-rata kategori ${category?.label ?: "barang"}: Rp80rb–150rb/hari",
             style = MaterialTheme.typography.bodySmall,
-            color = Darker
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 
@@ -350,7 +344,7 @@ internal fun Step4Review(
                             Modifier
                                 .size(44.dp)
                                 .clip(RoundedCornerShape(4.dp))
-                                .border(1.dp, Dark, RoundedCornerShape(4.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))
                         ) {
                             if (uri != null) {
                                 AsyncImage(
@@ -367,7 +361,7 @@ internal fun Step4Review(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(name.trim(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            Text(category?.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Dark)
+            Text(category?.label.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     formatRupiah(price.toIntOrNull() ?: 0),
@@ -384,7 +378,7 @@ internal fun Step4Review(
             Text(
                 summary.trim(),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Darker,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = if (summaryExpanded) Int.MAX_VALUE else 3,
                 overflow = TextOverflow.Ellipsis
             )
@@ -392,7 +386,7 @@ internal fun Step4Review(
                 if (summaryExpanded) "Sembunyikan" else "Selengkapnya",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = Blue,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .clickable { onToggleSummary() }
@@ -429,8 +423,8 @@ internal fun Step4Review(
             accessories.filter { it.isNotBlank() }.forEach { item ->
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = Light,
-                    border = BorderStroke(1.dp, Dark)
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Text(
                         item,

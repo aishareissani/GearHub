@@ -109,7 +109,7 @@ fun ProfileScreen(
                 Icon(
                     Icons.Outlined.Shield,
                     contentDescription = null,
-                    tint = Color(0xFF1A365D),
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(80.dp)
                 )
                 Spacer(Modifier.height(24.dp))
@@ -200,7 +200,7 @@ fun ProfileScreen(
                     Modifier
                         .size(80.dp)
                         .background(
-                            Brush.verticalGradient(listOf(base, lerp(base, Color.Black, 0.35f))),
+                            Brush.verticalGradient(listOf(base, lerp(base, MaterialTheme.colorScheme.onSurface, 0.35f))),
                             MaterialTheme.shapes.large
                         ),
                     contentAlignment = Alignment.Center
@@ -209,7 +209,7 @@ fun ProfileScreen(
                         initialsOf(name),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onSecondary
                     )
                 }
                 Text(

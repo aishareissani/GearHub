@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -66,12 +65,7 @@ import org.umn.gearhub.ui.screens.addgear.FormField
 import org.umn.gearhub.ui.screens.addgear.FormSection
 import org.umn.gearhub.ui.screens.addgear.Stepper
 import org.umn.gearhub.ui.screens.addgear.dashedBorder
-import org.umn.gearhub.ui.theme.Dark
-import org.umn.gearhub.ui.theme.Darker
-import org.umn.gearhub.ui.theme.ErrorRed
 import org.umn.gearhub.ui.theme.GearHubTheme
-import org.umn.gearhub.ui.theme.Light
-import org.umn.gearhub.ui.theme.Yellow
 
 @Composable
 fun KTMVerificationScreen(
@@ -213,7 +207,7 @@ fun KTMVerificationScreen(
                 modifier = Modifier.padding(start = 4.dp)
             )
         }
-        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = Dark.copy(alpha = 0.5f))
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
         Stepper(
             currentStep = currentStep,
@@ -240,7 +234,7 @@ fun KTMVerificationScreen(
                         onClick = { ktmLauncher.launch(arrayOf("image/*")) }
                     )
                     if (attempted && ktmUri == null) {
-                        Text("Foto KTM wajib diupload", color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                        Text("Foto KTM wajib diupload", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BulletGuideline("Tulisan jelas, tidak buram")
@@ -258,7 +252,7 @@ fun KTMVerificationScreen(
                         onClick = { selfieLauncher.launch(arrayOf("image/*")) }
                     )
                     if (attempted && selfieUri == null) {
-                        Text("Foto selfie wajib diupload", color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                        Text("Foto selfie wajib diupload", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BulletGuideline("Cahaya cukup terang")
@@ -270,7 +264,7 @@ fun KTMVerificationScreen(
                     Text(
                         "Data terdeteksi dari KTM. Koreksi jika terdapat kesalahan.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Darker
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     FormSection("Nama lengkap") {
                         FormField(fullName, { fullName = it }, "Nama lengkap", if (attempted && fullName.isBlank()) "Wajib diisi" else null)
@@ -332,12 +326,12 @@ fun KTMVerificationScreen(
                 }
             },
             enabled = !isSubmitting && !isScanning,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Yellow,
-                contentColor = Color.Black,
-                disabledContainerColor = Yellow.copy(alpha = 0.6f),
-                disabledContentColor = Color.Black
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary,
+                disabledContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
+                disabledContentColor = MaterialTheme.colorScheme.onSecondary
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -347,7 +341,7 @@ fun KTMVerificationScreen(
         ) {
             if (isSubmitting || isScanning) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black, strokeWidth = 2.dp)
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary, strokeWidth = 2.dp)
                     Text(if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim...")
                 }
             } else {
@@ -372,9 +366,9 @@ private fun PhotoPicker(
         modifier = Modifier
             .fillMaxWidth()
             .height(200.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Light)
-            .dashedBorder(if (isError) ErrorRed else Dark, 12.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .dashedBorder(if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, 12.dp)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -390,8 +384,8 @@ private fun PhotoPicker(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(icon, null, tint = Dark, modifier = Modifier.size(48.dp))
-                Text(label, style = MaterialTheme.typography.titleMedium, color = Dark)
+                Icon(icon, null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(48.dp))
+                Text(label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.outline)
             }
         }
     }
@@ -400,8 +394,8 @@ private fun PhotoPicker(
 @Composable
 private fun BulletGuideline(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Icons.Default.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = Color.Black)
+        Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 

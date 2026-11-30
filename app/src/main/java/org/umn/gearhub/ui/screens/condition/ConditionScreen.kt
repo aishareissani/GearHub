@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -72,7 +71,6 @@ import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
-import org.umn.gearhub.ui.theme.Yellow
 
 @Composable
 fun ConditionScreen(
@@ -204,12 +202,12 @@ fun ConditionScreen(
                         }
                     },
                     enabled = canConfirm && !isUploading,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Yellow,
-                        contentColor = Color.Black,
-                        disabledContainerColor = Yellow.copy(alpha = 0.6f),
-                        disabledContentColor = Color.Black
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                        disabledContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f),
+                        disabledContentColor = MaterialTheme.colorScheme.onSecondary
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -220,7 +218,7 @@ fun ConditionScreen(
                     if (isUploading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),
-                            color = Color.Black,
+                            color = MaterialTheme.colorScheme.onSecondary,
                             strokeWidth = 2.dp
                         )
                     } else {
