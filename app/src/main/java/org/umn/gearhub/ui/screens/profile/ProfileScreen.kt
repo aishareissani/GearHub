@@ -16,27 +16,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.GppGood
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.QuestionMark
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -63,8 +62,18 @@ import org.umn.gearhub.data.model.User
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.theme.GearHubTheme
-import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.initialsOf
+
+private val faqItems = listOf(
+    "Bagaimana cara menyewa gear?" to
+            "Pilih gear dari Beranda atau Pencarian, buka halaman detailnya, pilih tanggal pickup dan return, lalu ajukan sewa dan selesaikan pembayaran.",
+    "Bagaimana cara menyewakan gear?" to
+            "Buka menu Tambah gear, isi informasi, detail, dan harga gear kamu, lalu tinjau dan terbitkan. Fitur ini butuh akun yang sudah terverifikasi.",
+    "Kenapa beberapa menu terkunci?" to
+            "Tambah gear dan Aktivitas sewa baru bisa dipakai setelah akun terverifikasi dengan KTM.",
+    "Di mana saya bisa melihat status sewa?" to
+            "Buka menu Aktivitas untuk melihat sewa yang sedang berlangsung, menunggu, dan yang sudah selesai."
+)
 
 @Composable
 fun ProfileScreen(
@@ -79,12 +88,12 @@ fun ProfileScreen(
     modifier: Modifier = Modifier
 ) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    var showHelp by rememberSaveable { mutableStateOf(false) }
     var showVerificationPrompt by rememberSaveable { mutableStateOf(false) }
 
     val name = currentUser?.name ?: "Jane Doe"
 
     if (showVerificationPrompt) {
-        // Verification Required Screen (Image 3)
         Scaffold(
             modifier = modifier,
             containerColor = MaterialTheme.colorScheme.surface
@@ -153,6 +162,7 @@ fun ProfileScreen(
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             BottomNavBar(
                 currentRoute = Routes.PROFILE,
@@ -167,152 +177,121 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(bottom = innerPadding.calculateBottomPadding())
                 .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Top Header & Profile Info
+            Text(
+                "Profil",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp)
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                    .padding(top = 24.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val base = MaterialTheme.colorScheme.secondary
+                Box(
+                    Modifier
+                        .size(80.dp)
+                        .background(
+                            Brush.verticalGradient(listOf(base, lerp(base, Color.Black, 0.35f))),
+                            MaterialTheme.shapes.large
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        initialsOf(name),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
                 Text(
-                    "Profil",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Start)
+                    name,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.height(4.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary,
-                    modifier = Modifier.size(80.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(initialsOf(name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
 
-            // Unverified Warning Banner (Image 2)
             if (!isVerified) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Security,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                "Akun belum terverifikasi",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Verifikasi KTM dulu supaya bisa ajukan sewa atau menyewakan gear.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Surface(
-                                onClick = onStartVerification,
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.secondary
-                            ) {
-                                Text(
-                                    "Verifikasi sekarang",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
+                VerificationBanner(
+                    onVerify = onStartVerification,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
+            SectionTitle("Akun")
+            MenuGroup {
+                MenuRow(Icons.Outlined.ManageAccounts, "Edit profil", onClick = {})
+                MenuDivider()
+                MenuRow(Icons.Outlined.Settings, "Pengaturan", onClick = {})
+                MenuDivider()
+                MenuRow(Icons.Outlined.Language, "Pilihan bahasa", onClick = {})
+            }
+
+            SectionTitle("Gear saya")
+            MenuGroup {
+                MenuRow(Icons.Outlined.Inventory2, "Gear saya", onClick = onMyGears)
+                MenuDivider()
+                MenuRow(
+                    Icons.Outlined.Add, "Tambah gear",
+                    onClick = { if (isVerified) onAddGear() else showVerificationPrompt = true },
+                    locked = !isVerified
+                )
+            }
+
+            SectionTitle("Aktivitas")
+            MenuGroup {
+                MenuRow(
+                    Icons.Outlined.History, "Aktivitas sewa",
+                    onClick = { if (isVerified) onActivity() else showVerificationPrompt = true },
+                    locked = !isVerified
+                )
+            }
+
+            SectionTitle("Bantuan")
+            MenuGroup {
+                MenuRow(
+                    Icons.AutoMirrored.Outlined.HelpOutline, "Bantuan & FAQ",
+                    onClick = { showHelp = true }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            MenuGroup {
+                MenuRow(
+                    Icons.AutoMirrored.Filled.Logout, "Keluar",
+                    onClick = { confirmLogout = true },
+                    tint = MaterialTheme.colorScheme.error,
+                    showChevron = false
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Bantuan & FAQ") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    faqItems.forEachIndexed { index, (question, answer) ->
+                        if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        FaqItem(question, answer)
                     }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) { Text("Tutup") }
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                // Section: Akun
-                MenuSection("Akun") {
-                    MenuRow(Icons.Default.Person, "Edit profil", onClick = {})
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    MenuRow(Icons.Default.Settings, "Pengaturan", onClick = {})
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    MenuRow(Icons.Default.Language, "Pilihan bahasa", onClick = {})
-                }
-
-                // Section: Gear saya
-                MenuSection("Gear saya") {
-                    MenuRow(
-                        icon = Icons.Default.Add,
-                        label = "Gear saya",
-                        onClick = onMyGears,
-                        locked = false
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    MenuRow(
-                        icon = Icons.Default.Add,
-                        label = "Tambah gear",
-                        onClick = { if (isVerified) onAddGear() else showVerificationPrompt = true },
-                        locked = !isVerified
-                    )
-                }
-
-                // Section: Aktivitas
-                MenuSection("Aktivitas") {
-                    MenuRow(
-                        icon = Icons.Default.History,
-                        label = "Aktivitas sewa",
-                        onClick = { if (isVerified) onActivity() else showVerificationPrompt = true },
-                        locked = !isVerified
-                    )
-                }
-
-                // Section: Bantuan
-                MenuSection("Bantuan") {
-                    MenuRow(Icons.Default.QuestionMark, "Bantuan & FAQ", onClick = {})
-                }
-
-                // Logout
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    MenuRow(
-                        icon = Icons.AutoMirrored.Filled.Logout,
-                        label = "Keluar",
-                        onClick = { confirmLogout = true },
-                        tint = MaterialTheme.colorScheme.error,
-                        showChevron = false
-                    )
-                }
-            }
-        }
+        )
     }
 
     if (confirmLogout) {
@@ -337,25 +316,110 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun MenuSection(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column {
-                content()
+private fun FaqItem(question: String, answer: String) {
+    var expanded by rememberSaveable(question) { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                question,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null
+            )
+        }
+        if (expanded) {
+            Text(
+                answer,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun VerificationBanner(onVerify: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+            Icon(
+                Icons.Outlined.Shield,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Akun belum terverifikasi",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Verifikasi KTM dulu supaya bisa ajukan sewa atau menyewakan gear.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Surface(
+                    onClick = onVerify,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Text(
+                        "Verifikasi sekarang",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp)
+    )
+}
+
+@Composable
+private fun MenuGroup(content: @Composable () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+    ) {
+        Column { content() }
+    }
+}
+
+@Composable
+private fun MenuDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant,
+        modifier = Modifier.padding(horizontal = 16.dp)
+    )
 }
 
 @Composable
@@ -367,39 +431,32 @@ private fun MenuRow(
     showChevron: Boolean = true,
     locked: Boolean = false
 ) {
-    val rowAlpha = if (locked) 0.5f else 1f
-    val currentTint = if (locked) MaterialTheme.colorScheme.outline else tint
-
     Row(
         Modifier
             .fillMaxWidth()
+            .alpha(if (locked) 0.4f else 1f)
             .clickable(onClick = onClick)
-            .alpha(rowAlpha)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = currentTint)
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(16.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = currentTint,
-            modifier = Modifier.weight(1f)
-        )
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint)
         if (locked) {
-            Icon(
-                Icons.Default.Lock,
-                contentDescription = "Terkunci",
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp)
-            )
             Spacer(Modifier.width(8.dp))
-        }
-        if (showChevron && !locked) {
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                Icons.Outlined.Lock,
+                contentDescription = "Terkunci",
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (showChevron) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -407,11 +464,24 @@ private fun MenuRow(
 
 @Preview(showBackground = true, heightDp = 900)
 @Composable
-private fun ProfileScreenPreview() {
+private fun ProfileScreenUnverifiedPreview() {
     GearHubTheme {
         ProfileScreen(
             currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
             isVerified = false,
+            onStartVerification = {},
+            onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun ProfileScreenVerifiedPreview() {
+    GearHubTheme {
+        ProfileScreen(
+            currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
+            isVerified = true,
             onStartVerification = {},
             onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
         )
