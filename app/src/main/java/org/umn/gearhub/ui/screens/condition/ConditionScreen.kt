@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,9 +21,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,14 +35,13 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,17 +58,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.launch
 import org.umn.gearhub.data.remote.supabase
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.ui.theme.Yellow
 
 @Composable
 fun ConditionScreen(
@@ -91,10 +99,13 @@ fun ConditionScreen(
     var isUploading by rememberSaveable { mutableStateOf(false) }
     var isSuccess by rememberSaveable { mutableStateOf(false) }
 
+    val canConfirm = imageUris.isNotEmpty() &&
+            (includedItems.isEmpty() || checkedMap.values.any { it })
+
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
-        imageUriStrings = (imageUriStrings + uris.map { it.toString() }).distinct().take(5) // Maksimal 5 foto
+        imageUriStrings = (imageUriStrings + uris.map { it.toString() }).distinct().take(5)
     }
 
     if (isSuccess) {
@@ -112,14 +123,14 @@ fun ConditionScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xFF4CAF50),
+                    color = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(72.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.Done,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = MaterialTheme.colorScheme.onTertiary,
                             modifier = Modifier.size(40.dp)
                         )
                     }
@@ -148,7 +159,7 @@ fun ConditionScreen(
                 Spacer(Modifier.height(32.dp))
                 Button(
                     onClick = onConfirm,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary,
                         contentColor = MaterialTheme.colorScheme.onSecondary
@@ -160,7 +171,7 @@ fun ConditionScreen(
                     Text(
                         "Kembali ke Aktivitas",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -192,29 +203,30 @@ fun ConditionScreen(
                             isSuccess = true
                         }
                     },
-                    enabled = !isUploading,
-                    shape = MaterialTheme.shapes.medium,
+                    enabled = canConfirm && !isUploading,
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
+                        containerColor = Yellow,
+                        contentColor = Color.Black,
+                        disabledContainerColor = Yellow.copy(alpha = 0.6f),
+                        disabledContentColor = Color.Black
                     ),
                     modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
                         .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
                         .height(52.dp)
                 ) {
                     if (isUploading) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.onSecondary,
+                            color = Color.Black,
                             strokeWidth = 2.dp
                         )
                     } else {
                         Text(
                             "Konfirmasi kondisi",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -228,7 +240,6 @@ fun ConditionScreen(
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            // Top Bar
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -238,63 +249,66 @@ fun ConditionScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
                 }
-                Column(modifier = Modifier.padding(start = 4.dp)) {
+                Column {
                     Text(
                         "Cek kondisi",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        gear?.name?.let { "Pastikan kondisi $it sesuai" } ?: "Pastikan kondisi gear sesuai sebelum dibawa",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "Pastikan kondisi gear sesuai sebelum dibawa",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             HorizontalDivider(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                thickness = 1.dp
+                Modifier.padding(horizontal = 20.dp),
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Section 1: Foto kondisi (Multi-photo preview up to 5)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
-                        "Foto kondisi (Maks. 5 foto)",
+                        "Foto kondisi",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(160.dp)
+                            .height(140.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .dashedBorder(MaterialTheme.colorScheme.outline, 12.dp)
                             .clickable { launcher.launch(arrayOf("image/*")) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (imageUris.isEmpty()) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
                                     Icons.Default.CloudUpload,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = MaterialTheme.colorScheme.outline,
                                     modifier = Modifier.size(40.dp)
                                 )
                                 Text(
                                     "Tambahkan foto",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.outline
                                 )
                             }
                         } else {
@@ -306,7 +320,8 @@ fun ConditionScreen(
                                 items(imageUris) { uri ->
                                     Box(
                                         modifier = Modifier
-                                            .size(130.dp)
+                                            .fillMaxHeight()
+                                            .aspectRatio(1f)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(MaterialTheme.colorScheme.surface)
                                     ) {
@@ -323,8 +338,7 @@ fun ConditionScreen(
                     }
                 }
 
-                // Section 2: Kelengkapan
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Kelengkapan",
                         style = MaterialTheme.typography.titleMedium,
@@ -340,62 +354,36 @@ fun ConditionScreen(
                     } else {
                         includedItems.forEach { item ->
                             val isChecked = checkedMap[item] ?: true
-                            CheckboxItem(
+                            ChoiceRow(
                                 text = item,
-                                checked = isChecked,
-                                onCheckedChange = { checked ->
-                                    checkedMap = checkedMap.toMutableMap().apply { put(item, checked) }
+                                selected = isChecked,
+                                onClick = {
+                                    checkedMap = checkedMap.toMutableMap().apply { put(item, !isChecked) }
                                 }
                             )
                         }
                     }
                 }
 
-                // Section 3: Kondisi
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Kondisi",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { conditionGood = true },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = conditionGood,
-                            onClick = { conditionGood = true }
-                        )
-                        Text(
-                            "Baik",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { conditionGood = false },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = !conditionGood,
-                            onClick = { conditionGood = false }
-                        )
-                        Text(
-                            "Ada kerusakan",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
+                    ChoiceRow(
+                        text = "Baik",
+                        selected = conditionGood,
+                        onClick = { conditionGood = true }
+                    )
+                    ChoiceRow(
+                        text = "Ada kerusakan",
+                        selected = !conditionGood,
+                        onClick = { conditionGood = false }
+                    )
                 }
 
-                // Section 4: Catatan (opsional)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Catatan (opsional)",
                         style = MaterialTheme.typography.titleMedium,
@@ -404,15 +392,23 @@ fun ConditionScreen(
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
+                        textStyle = MaterialTheme.typography.bodyMedium,
                         placeholder = {
                             Text(
                                 "Ada sedikit goresan di bagian...",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.outline
                             )
                         },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp),
+                            .height(140.dp),
                         shape = RoundedCornerShape(12.dp)
                     )
                 }
@@ -422,25 +418,54 @@ fun ConditionScreen(
 }
 
 @Composable
-private fun CheckboxItem(
+private fun ChoiceRow(
     text: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    selected: Boolean,
+    onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange
-        )
+        RadioMark(selected = selected)
+        Spacer(Modifier.width(10.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 8.dp)
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+private fun RadioMark(selected: Boolean) {
+    if (selected) {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(16.dp)
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
         )
     }
 }

@@ -1,6 +1,7 @@
 package org.umn.gearhub.ui.screens.verification
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,15 +18,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
@@ -35,9 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,10 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -61,12 +57,21 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.jan.supabase.storage.storage
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.umn.gearhub.data.remote.supabase
+import org.umn.gearhub.ui.screens.addgear.FormField
+import org.umn.gearhub.ui.screens.addgear.FormSection
+import org.umn.gearhub.ui.screens.addgear.Stepper
+import org.umn.gearhub.ui.screens.addgear.dashedBorder
+import org.umn.gearhub.ui.theme.Dark
+import org.umn.gearhub.ui.theme.Darker
+import org.umn.gearhub.ui.theme.ErrorRed
 import org.umn.gearhub.ui.theme.GearHubTheme
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import org.umn.gearhub.ui.theme.Light
+import org.umn.gearhub.ui.theme.Yellow
 
 @Composable
 fun KTMVerificationScreen(
@@ -78,15 +83,16 @@ fun KTMVerificationScreen(
     val scope = rememberCoroutineScope()
 
     var currentStep by rememberSaveable { mutableIntStateOf(1) } // 1: Foto KTM, 2: Selfie, 3: Cek data
+    var attempted by rememberSaveable { mutableStateOf(false) }
     var ktmUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selfieUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     // Step 3 form fields
-    var fullName by rememberSaveable { mutableStateOf("Jane Doe") }
-    var nim by rememberSaveable { mutableStateOf("00000123456") }
-    var campus by rememberSaveable { mutableStateOf("Universitas X") }
-    var expiryDate by rememberSaveable { mutableStateOf("08/2027") }
-    var phone by rememberSaveable { mutableStateOf("081234567891") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var nim by rememberSaveable { mutableStateOf("") }
+    var campus by rememberSaveable { mutableStateOf("") }
+    var expiryDate by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
     var isSubmitting by rememberSaveable { mutableStateOf(false) }
     var isScanning by rememberSaveable { mutableStateOf(false) }
 
@@ -152,10 +158,10 @@ fun KTMVerificationScreen(
 
                             val campusCandidate = lines.find { line ->
                                 line.contains("Universitas", ignoreCase = true) ||
-                                line.contains("Institut", ignoreCase = true) ||
-                                line.contains("Sekolah Tinggi", ignoreCase = true) ||
-                                line.contains("STIKI", ignoreCase = true) ||
-                                line.contains("PTIQ", ignoreCase = true)
+                                        line.contains("Institut", ignoreCase = true) ||
+                                        line.contains("Sekolah Tinggi", ignoreCase = true) ||
+                                        line.contains("STIKI", ignoreCase = true) ||
+                                        line.contains("PTIQ", ignoreCase = true)
                             }
                             if (campusCandidate != null) {
                                 campus = campusCandidate.trim()
@@ -172,245 +178,230 @@ fun KTMVerificationScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? -> selfieUri = uri }
 
-    Scaffold(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surface,
-        bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface) {
-                Button(
-                    onClick = {
-                        when (currentStep) {
-                            1 -> if (ktmUri != null) currentStep = 2
-                            2 -> if (selfieUri != null) currentStep = 3
-                            3 -> {
-                                scope.launch {
-                                    isSubmitting = true
-                                    runCatching {
-                                        ktmUri?.let {
-                                            val bytes = context.contentResolver.openInputStream(it)?.readBytes()
-                                            if (bytes != null) {
-                                                supabase.storage.from("verifications").upload("ktm_${System.currentTimeMillis()}.jpg", bytes)
-                                            }
-                                        }
-                                        selfieUri?.let {
-                                            val bytes = context.contentResolver.openInputStream(it)?.readBytes()
-                                            if (bytes != null) {
-                                                supabase.storage.from("verifications").upload("selfie_${System.currentTimeMillis()}.jpg", bytes)
-                                            }
-                                        }
-                                    }
-                                    isSubmitting = false
-                                    onVerified()
-                                }
-                            }
-                        }
-                    },
-                    enabled = !isSubmitting && !isScanning && when (currentStep) {
-                        1 -> ktmUri != null
-                        2 -> selfieUri != null
-                        else -> true
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = MaterialTheme.colorScheme.onSecondary
-                    ),
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    if (isSubmitting || isScanning) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = MaterialTheme.colorScheme.onSecondary,
-                                strokeWidth = 2.dp
-                            )
-                            Text(if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim...")
-                        }
-                    } else {
-                        Text(
-                            text = if (currentStep == 3) "Kirim verifikasi" else "Lanjut",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+    val canContinue = when (currentStep) {
+        1 -> ktmUri != null
+        2 -> selfieUri != null
+        else -> listOf(fullName, nim, campus, expiryDate, phone).all { it.isNotBlank() }
+    }
+
+    val goBack = {
+        attempted = false
+        if (currentStep > 1) currentStep-- else onBack()
+    }
+
+    BackHandler(enabled = currentStep > 1) { goBack() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = { goBack() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+            }
+            Text(
+                "Verifikasi KTM",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+        HorizontalDivider(Modifier.padding(horizontal = 20.dp), thickness = 1.dp, color = Dark.copy(alpha = 0.5f))
+
+        Stepper(
+            currentStep = currentStep,
+            labels = listOf("Foto KTM", "Selfie", "Cek data"),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp)
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            when (currentStep) {
+                1 -> {
+                    Text("Ambil foto KTM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    PhotoPicker(
+                        uri = ktmUri,
+                        icon = Icons.Default.CreditCard,
+                        label = "Ambil foto KTM",
+                        isError = attempted && ktmUri == null,
+                        onClick = { ktmLauncher.launch(arrayOf("image/*")) }
+                    )
+                    if (attempted && ktmUri == null) {
+                        Text("Foto KTM wajib diupload", color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BulletGuideline("Tulisan jelas, tidak buram")
+                        BulletGuideline("Tidak silau atau terpotong")
+                        BulletGuideline("Masih berlaku")
+                    }
+                }
+                2 -> {
+                    Text("Selfie dengan KTM", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    PhotoPicker(
+                        uri = selfieUri,
+                        icon = Icons.Default.Person,
+                        label = "Ambil foto",
+                        isError = attempted && selfieUri == null,
+                        onClick = { selfieLauncher.launch(arrayOf("image/*")) }
+                    )
+                    if (attempted && selfieUri == null) {
+                        Text("Foto selfie wajib diupload", color = ErrorRed, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BulletGuideline("Cahaya cukup terang")
+                        BulletGuideline("Lepas masker dan kacamata hitam")
+                    }
+                }
+                3 -> {
+                    Text("Cek data", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Data terdeteksi dari KTM. Koreksi jika terdapat kesalahan.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Darker
+                    )
+                    FormSection("Nama lengkap") {
+                        FormField(fullName, { fullName = it }, "Nama lengkap", if (attempted && fullName.isBlank()) "Wajib diisi" else null)
+                    }
+                    FormSection("NIM / NRP / NPM") {
+                        FormField(nim, { nim = it }, "NIM / NRP / NPM", if (attempted && nim.isBlank()) "Wajib diisi" else null)
+                    }
+                    FormSection("Kampus") {
+                        FormField(campus, { campus = it }, "Kampus", if (attempted && campus.isBlank()) "Wajib diisi" else null)
+                    }
+                    FormSection("KTM berlaku sampai") {
+                        FormField(expiryDate, { expiryDate = it }, "Contoh: 08/2027", if (attempted && expiryDate.isBlank()) "Wajib diisi" else null)
+                    }
+                    FormSection("Nomor telepon") {
+                        FormField(
+                            phone,
+                            { phone = it.filter(Char::isDigit) },
+                            "Nomor telepon",
+                            if (attempted && phone.isBlank()) "Wajib diisi" else null,
+                            keyboardType = KeyboardType.Phone
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(4.dp))
         }
-    ) { innerPadding ->
-        Column(
+
+        Button(
+            onClick = {
+                if (!canContinue) {
+                    attempted = true
+                } else {
+                    attempted = false
+                    when (currentStep) {
+                        1 -> currentStep = 2
+                        2 -> currentStep = 3
+                        3 -> {
+                            scope.launch {
+                                isSubmitting = true
+                                runCatching {
+                                    ktmUri?.let {
+                                        val bytes = context.contentResolver.openInputStream(it)?.readBytes()
+                                        if (bytes != null) {
+                                            supabase.storage.from("verifications").upload("ktm_${System.currentTimeMillis()}.jpg", bytes)
+                                        }
+                                    }
+                                    selfieUri?.let {
+                                        val bytes = context.contentResolver.openInputStream(it)?.readBytes()
+                                        if (bytes != null) {
+                                            supabase.storage.from("verifications").upload("selfie_${System.currentTimeMillis()}.jpg", bytes)
+                                        }
+                                    }
+                                }
+                                isSubmitting = false
+                                onVerified()
+                            }
+                        }
+                    }
+                }
+            },
+            enabled = !isSubmitting && !isScanning,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Yellow,
+                contentColor = Color.Black,
+                disabledContainerColor = Yellow.copy(alpha = 0.6f),
+                disabledContentColor = Color.Black
+            ),
             modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .height(52.dp)
         ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = {
-                    if (currentStep > 1) currentStep-- else onBack()
-                }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
+            if (isSubmitting || isScanning) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.Black, strokeWidth = 2.dp)
+                    Text(if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim...")
                 }
+            } else {
                 Text(
-                    "Verifikasi KTM",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 4.dp)
+                    text = if (currentStep == 3) "Kirim verifikasi" else "Lanjut",
+                    fontWeight = FontWeight.SemiBold
                 )
-            }
-            HorizontalDivider(
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                thickness = 1.dp
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StepIndicator(stepNumber = 1, currentStep = currentStep, label = "Foto KTM")
-                    HorizontalDivider(modifier = Modifier.weight(1f).padding(horizontal = 8.dp), thickness = 2.dp, color = MaterialTheme.colorScheme.surfaceVariant)
-                    StepIndicator(stepNumber = 2, currentStep = currentStep, label = "Selfie")
-                    HorizontalDivider(modifier = Modifier.weight(1f).padding(horizontal = 8.dp), thickness = 2.dp, color = MaterialTheme.colorScheme.surfaceVariant)
-                    StepIndicator(stepNumber = 3, currentStep = currentStep, label = "Cek data")
-                }
-
-                when (currentStep) {
-                    1 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Ambil foto KTM", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .clickable { ktmLauncher.launch(arrayOf("image/*")) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (ktmUri != null) {
-                                    AsyncImage(
-                                        model = ktmUri,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.CreditCard, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-                                        Text("Ambil foto KTM", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(8.dp))
-                            BulletGuideline("Tulisan jelas, tidak buram")
-                            BulletGuideline("Tidak silau atau terpotong")
-                            BulletGuideline("Masih berlaku")
-                        }
-                    }
-                    2 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Selfie dengan KTM", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(200.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                    .clickable { selfieLauncher.launch(arrayOf("image/*")) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (selfieUri != null) {
-                                    AsyncImage(
-                                        model = selfieUri,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(Icons.Default.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
-                                        Text("Ambil foto", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(8.dp))
-                            BulletGuideline("Cahaya cukup terang")
-                            BulletGuideline("Lepas masker dan kacamata hitam")
-                        }
-                    }
-                    3 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Cek data", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("Data terdeteksi dari KTM. Koreksi jika terdapat kesalahan.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                            OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Nama lengkap") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                            OutlinedTextField(value = nim, onValueChange = { nim = it }, label = { Text("NIM / NRP / NPM") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                            OutlinedTextField(value = campus, onValueChange = { campus = it }, label = { Text("Kampus") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                            OutlinedTextField(value = expiryDate, onValueChange = { expiryDate = it }, label = { Text("KTM berlaku sampai") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor Telepon") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                        }
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun StepIndicator(stepNumber: Int, currentStep: Int, label: String) {
-    val isDone = currentStep > stepNumber
-    val isCurrent = currentStep == stepNumber
-    val color = when {
-        isDone -> Color(0xFF4CAF50)
-        isCurrent -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-    val contentColor = if (isDone || isCurrent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Surface(shape = CircleShape, color = color, modifier = Modifier.size(32.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                if (isDone) {
-                    Icon(Icons.Default.Check, null, tint = contentColor, modifier = Modifier.size(18.dp))
-                } else {
-                    Text(stepNumber.toString(), color = contentColor, fontWeight = FontWeight.Bold)
-                }
+private fun PhotoPicker(
+    uri: Uri?,
+    icon: ImageVector,
+    label: String,
+    isError: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(200.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Light)
+            .dashedBorder(if (isError) ErrorRed else Dark, 12.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (uri != null) {
+            AsyncImage(
+                model = uri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(icon, null, tint = Dark, modifier = Modifier.size(48.dp))
+                Text(label, style = MaterialTheme.typography.titleMedium, color = Dark)
             }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun BulletGuideline(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF4CAF50), modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(Icons.Default.Check, null, tint = Color.Black, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = Color.Black)
     }
 }
 
