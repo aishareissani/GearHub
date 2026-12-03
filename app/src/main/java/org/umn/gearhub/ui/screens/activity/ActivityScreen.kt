@@ -11,33 +11,42 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,15 +62,18 @@ import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.theme.GearHubTheme
-import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.BadgeTone
 import org.umn.gearhub.util.formatDateRange
 import org.umn.gearhub.util.formatRupiah
 import org.umn.gearhub.util.rentalBadge
 import java.time.LocalDate
-import androidx.compose.foundation.layout.navigationBarsPadding
 
-private val tabLabels = listOf("Semua", "Aktif", "Menunggu", "Selesai")
+private enum class ActivityTab(val label: String) {
+    SEMUA("Semua"),
+    AKTIF("Aktif"),
+    MENUNGGU("Menunggu"),
+    SELESAI("Selesai")
+}
 
 @Composable
 fun ActivityScreen(
@@ -86,7 +98,7 @@ fun ActivityScreen(
             Icon(
                 Icons.Outlined.Shield,
                 contentDescription = null,
-                tint = Color(0xFF1A365D),
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(80.dp)
             )
             Spacer(Modifier.height(24.dp))
@@ -133,19 +145,33 @@ fun ActivityScreen(
         return
     }
 
-    // ... sisanya (selectedTab, rentals, Scaffold, dst.) tidak berubah
-
+    val tabs = ActivityTab.entries
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val tab = tabs[selectedTab]
 
-    val rentals = when (selectedTab) {
-        1 -> RentalRepository.byStatus(RentalStatus.BERLANGSUNG)
-        2 -> RentalRepository.byStatus(RentalStatus.MENUNGGU)
-        3 -> RentalRepository.byStatus(RentalStatus.SELESAI)
-        else -> RentalRepository.list
+    val tabRentals = when (tab) {
+        ActivityTab.SEMUA -> RentalRepository.list
+        ActivityTab.AKTIF -> RentalRepository.byStatus(RentalStatus.BERLANGSUNG)
+        ActivityTab.MENUNGGU -> RentalRepository.byStatus(RentalStatus.MENUNGGU)
+        ActivityTab.SELESAI -> RentalRepository.byStatus(RentalStatus.SELESAI)
+    }
+    val rentals = if (query.isBlank()) {
+        tabRentals
+    } else {
+        tabRentals.filter { rental ->
+            val gear = GearRepository.getById(rental.gearId)
+            gear != null && (
+                    gear.name.contains(query, ignoreCase = true) ||
+                            gear.ownerName.contains(query, ignoreCase = true)
+                    )
+        }
     }
 
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             BottomNavBar(
                 currentRoute = Routes.ACTIVITY,
@@ -161,43 +187,67 @@ fun ActivityScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
         ) {
-            Text(
-                "Aktivitas",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 16.dp)
-            )
-
-            // Pill Filter Tabs
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 16.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(tabLabels.size) { index ->
-                    val selected = selectedTab == index
-                    val container = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant
-                    val contentColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant
-
-                    Surface(
-                        onClick = { selectedTab = index },
-                        shape = PillShape,
-                        color = container,
-                        contentColor = contentColor
-                    ) {
-                        Text(
-                            text = tabLabels[index],
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                        )
-                    }
+                Text(
+                    "Aktivitas",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = {
+                    if (searchActive) query = ""
+                    searchActive = !searchActive
+                }) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = "Cari",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
-
+            if (searchActive) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Cari gear atau pemilik") },
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                )
+            }
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                edgePadding = 8.dp,
+                containerColor = MaterialTheme.colorScheme.background,
+                contentColor = MaterialTheme.colorScheme.onBackground
+            ) {
+                tabs.forEachIndexed { index, item ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        selectedContentColor = MaterialTheme.colorScheme.onBackground,
+                        unselectedContentColor = MaterialTheme.colorScheme.outline,
+                        text = {
+                            Text(
+                                item.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
+                            )
+                        }
+                    )
+                }
+            }
             if (rentals.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        if (RentalRepository.loadFailed) "Gagal memuat riwayat sewa" else "Belum ada aktivitas sewa",
+                        if (RentalRepository.loadFailed) "Gagal memuat riwayat sewa" else emptyMessage(tab),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -220,6 +270,13 @@ fun ActivityScreen(
     }
 }
 
+private fun emptyMessage(tab: ActivityTab) = when (tab) {
+    ActivityTab.SEMUA -> "Belum ada aktivitas sewa"
+    ActivityTab.AKTIF -> "Belum ada sewa yang berlangsung"
+    ActivityTab.MENUNGGU -> "Tidak ada sewa yang menunggu"
+    ActivityTab.SELESAI -> "Belum ada sewa yang selesai"
+}
+
 @Composable
 private fun RentalCard(
     rental: Rental,
@@ -227,48 +284,81 @@ private fun RentalCard(
     onConditionClick: () -> Unit
 ) {
     val gear = GearRepository.getById(rental.gearId) ?: return
+    val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
+    val overdue = badge.tone == BadgeTone.OVERDUE
+    val colors = MaterialTheme.colorScheme
+
+    val statusLabel = when (rental.status) {
+        RentalStatus.BERLANGSUNG -> if (overdue) "Terlambat" else "Sedang disewa"
+        RentalStatus.MENUNGGU -> "Menunggu"
+        RentalStatus.SELESAI -> "Selesai"
+    }
+    val statusColor = if (overdue) colors.error else colors.primary
+    val subline = when (rental.status) {
+        RentalStatus.BERLANGSUNG -> badge.text
+        RentalStatus.MENUNGGU -> "Ambil gear lalu lakukan cek kondisi"
+        RentalStatus.SELESAI -> "Sudah dikembalikan"
+    }
+    val sublineColor = when {
+        overdue -> colors.error
+        rental.status == RentalStatus.SELESAI -> colors.outline
+        else -> colors.onSurfaceVariant
+    }
+    val actionLabel = when (rental.status) {
+        RentalStatus.MENUNGGU -> "Cek kondisi"
+        RentalStatus.BERLANGSUNG -> "Kembalikan"
+        RentalStatus.SELESAI -> "Sewa lagi"
+    }
+    val actionContainer = if (rental.status == RentalStatus.MENUNGGU) colors.secondary else colors.surfaceVariant
+    val actionContent = if (rental.status == RentalStatus.MENUNGGU) colors.onSecondary else colors.onSurface
 
     Card(
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, colors.surfaceVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Top Row: Owner name & Status Badge
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.AccountCircle,
+                    contentDescription = null,
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     gear.ownerName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                StatusBadge(rental)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    statusLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusColor
+                )
             }
-
-            // Date Range
             Text(
                 formatDateRange(rental.pickupDate, rental.returnDate),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.outline,
+                modifier = Modifier.padding(top = 2.dp)
             )
-
-            // Middle Row: Thumbnail & Gear Info
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            HorizontalDivider(
+                color = colors.surfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(80.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium),
+                        .background(colors.surfaceVariant, MaterialTheme.shapes.medium),
                     contentAlignment = Alignment.Center
                 ) {
                     gear.imageRes?.let {
@@ -276,99 +366,78 @@ private fun RentalCard(
                             model = it,
                             contentDescription = gear.name,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.padding(8.dp)
+                            modifier = Modifier.padding(6.dp)
                         )
                     }
                 }
                 Spacer(Modifier.width(16.dp))
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        gear.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val helperText = when (rental.status) {
-                        RentalStatus.MENUNGGU -> "Ambil gear lalu lakukan cek kondisi"
-                        RentalStatus.BERLANGSUNG -> "Sedang disewa"
-                        RentalStatus.SELESAI -> "Sudah dikembalikan"
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            gear.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-                    Text(
-                        helperText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = colors.outline,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            subline,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sublineColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Total",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            formatRupiah(RentalRepository.total(rental)),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
-
-            // Bottom Row: Total Price & Action Button
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Total",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        formatRupiah(RentalRepository.total(rental)),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                val buttonText = when (rental.status) {
-                    RentalStatus.MENUNGGU -> "Cek kondisi"
-                    RentalStatus.BERLANGSUNG -> "Kembalikan"
-                    RentalStatus.SELESAI -> "Sewa lagi"
-                }
-                val buttonColor = when (rental.status) {
-                    RentalStatus.MENUNGGU -> MaterialTheme.colorScheme.secondary
-                    else -> MaterialTheme.colorScheme.primary
-                }
-
-                Button(
+            HorizontalDivider(
+                color = colors.surfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FilledTonalButton(
                     onClick = {
-                        if (rental.status == RentalStatus.MENUNGGU) {
-                            onConditionClick()
-                        } else {
-                            onClick()
-                        }
+                        if (rental.status == RentalStatus.MENUNGGU) onConditionClick() else onClick()
                     },
-                    shape = MaterialTheme.shapes.large,
-                    colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+                    shape = MaterialTheme.shapes.medium,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = actionContainer,
+                        contentColor = actionContent
+                    ),
+                    modifier = Modifier.height(36.dp)
                 ) {
-                    Text(buttonText, style = MaterialTheme.typography.labelLarge)
+                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StatusBadge(rental: Rental) {
-    val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
-    val colors = MaterialTheme.colorScheme
-    val (container, content) = when (badge.tone) {
-        BadgeTone.ACTIVE -> colors.primaryContainer to colors.onPrimaryContainer
-        BadgeTone.WAITING -> colors.secondaryContainer to colors.onSecondaryContainer
-        BadgeTone.DONE -> colors.surfaceVariant to colors.onSurfaceVariant
-        BadgeTone.OVERDUE -> colors.errorContainer to colors.onErrorContainer
-    }
-    Surface(color = container, contentColor = content, shape = MaterialTheme.shapes.large) {
-        Text(
-            badge.text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
     }
 }
 

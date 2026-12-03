@@ -13,11 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -34,10 +30,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.dummy.DummyPayments
 import org.umn.gearhub.data.model.PaymentMethod
-import org.umn.gearhub.ui.components.AuthButton
+import org.umn.gearhub.data.repository.GearRepository
+import org.umn.gearhub.ui.components.GearHubHeader
+import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.formatRupiah
@@ -91,26 +88,7 @@ fun PaymentContent(
             .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack, enabled = !state.isLoading) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-            }
-            Text(
-                "Pembayaran",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(start = 8.dp)
-            )
-        }
-        HorizontalDivider(
-            Modifier.padding(horizontal = 16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            thickness = 2.dp
-        )
+        GearHubHeader(title = "Pembayaran", onBack = onBack)
 
         Column(
             modifier = Modifier
@@ -155,7 +133,12 @@ fun PaymentContent(
             state.errorMessage?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            AuthButton(text = "Bayar", isLoading = state.isLoading, onClick = onPay)
+            PrimaryButton(
+                text = "Bayar",
+                onClick = onPay,
+                isLoading = state.isLoading,
+                loadingText = "Memproses pembayaran..."
+            )
         }
     }
 }
