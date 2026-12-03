@@ -1,19 +1,24 @@
 package org.umn.gearhub.ui.screens.rent
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import org.umn.gearhub.data.model.Booking
+import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.repository.BookingRepository
 import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.RentValidator
 
 data class RentUiState(
     val gear: Gear?,
+    val bookings: List<Booking> = emptyList(),
     val todayMillis: Long,
     val pickupMillis: Long? = null,
     val returnMillis: Long? = null,
@@ -35,15 +40,15 @@ data class RentUiState(
 
     private val availabilityError: String?
         get() {
-            val gearId = gear?.id ?: return null
+            val currentGear = gear ?: return null
             val pickup = pickupMillis ?: return null
             val returnDate = returnMillis ?: return null
             val start = DateUtils.toLocalDate(pickup)
             val end = DateUtils.toLocalDate(returnDate)
             return when {
-                !BookingRepository.isWithinOwnerSchedule(gearId, start, end) ->
+                !BookingAvailability.isWithinOwnerSchedule(currentGear, start, end) ->
                     "Di luar tanggal tersedia"
-                !BookingRepository.isReturnSelectable(gearId, start, end) ->
+                !BookingAvailability.isReturnSelectable(currentGear, bookings, start, end) ->
                     "Rentang tanggal bertabrakan dengan sewa lain"
                 else -> null
             }
@@ -71,55 +76,90 @@ data class RentUiState(
     }
 }
 
-class RentViewModel(savedStateHandle: SavedStateHandle) : ViewModel() {
+private data class RentFormDraft(
+    val pickupMillis: Long? = null,
+    val returnMillis: Long? = null,
+    val phone: String = "",
+    val pickupTouched: Boolean = false,
+    val returnTouched: Boolean = false,
+    val phoneTouched: Boolean = false,
+    val submitted: Boolean = false,
+    val isLoading: Boolean = false
+)
 
-    private val gearId: Int = savedStateHandle.get<Int>("gearId") ?: -1
+class RentViewModel(
+    gearId: Int,
+    gearRepository: GearRepository,
+    bookingRepository: BookingRepository
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
+    private val todayMillis = DateUtils.todayUtcMillis()
+    private val draft = MutableStateFlow(RentFormDraft())
+
+    val uiState: StateFlow<RentUiState> = combine(
+        gearRepository.observeById(gearId),
+        bookingRepository.observeAll(),
+        draft
+    ) { gear, bookings, form ->
         RentUiState(
-            gear = GearRepository.getById(gearId),
-            todayMillis = DateUtils.todayUtcMillis()
+            gear = gear,
+            bookings = bookings,
+            todayMillis = todayMillis,
+            pickupMillis = form.pickupMillis,
+            returnMillis = form.returnMillis,
+            phone = form.phone,
+            pickupTouched = form.pickupTouched,
+            returnTouched = form.returnTouched,
+            phoneTouched = form.phoneTouched,
+            submitted = form.submitted,
+            isLoading = form.isLoading
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = RentUiState(gear = null, todayMillis = todayMillis)
     )
-    val uiState: StateFlow<RentUiState> = _uiState.asStateFlow()
 
     fun onPickupSelected(millis: Long) {
-        _uiState.update { state ->
-            val resetReturn = state.returnMillis?.let {
+        val current = uiState.value
+        draft.update { form ->
+            val resetReturn = form.returnMillis?.let {
                 it <= millis ||
-                        (it - millis) / DateUtils.DAY_MILLIS > RentValidator.MAX_DAYS ||
-                        !BookingRepository.isReturnSelectable(
-                            gearId,
-                            DateUtils.toLocalDate(millis),
-                            DateUtils.toLocalDate(it)
-                        )
+                    (it - millis) / DateUtils.DAY_MILLIS > RentValidator.MAX_DAYS ||
+                    !BookingAvailability.isReturnSelectable(
+                        current.gear,
+                        current.bookings,
+                        DateUtils.toLocalDate(millis),
+                        DateUtils.toLocalDate(it)
+                    )
             } ?: false
-            state.copy(
+            form.copy(
                 pickupMillis = millis,
                 pickupTouched = true,
-                returnMillis = if (resetReturn) null else state.returnMillis,
-                returnTouched = if (resetReturn) false else state.returnTouched
+                returnMillis = if (resetReturn) null else form.returnMillis,
+                returnTouched = if (resetReturn) false else form.returnTouched
             )
         }
     }
 
     fun onReturnSelected(millis: Long) {
-        _uiState.update { it.copy(returnMillis = millis, returnTouched = true) }
+        draft.update { it.copy(returnMillis = millis, returnTouched = true) }
     }
 
     fun onPhoneChange(value: String) {
         val digitsOnly = value.filter { it.isDigit() }.take(RentValidator.PHONE_MAX_LENGTH)
-        _uiState.update { it.copy(phone = digitsOnly, phoneTouched = true) }
+        draft.update { it.copy(phone = digitsOnly, phoneTouched = true) }
     }
 
     fun onSubmit() {
-        _uiState.update { state ->
-            if (state.isLoading) state
-            else state.copy(submitted = true, isLoading = state.isValid)
+        val isValid = uiState.value.isValid
+        draft.update { form ->
+            if (form.isLoading) form
+            else form.copy(submitted = true, isLoading = isValid)
         }
     }
 
     fun onLoadingFinished() {
-        _uiState.update { it.copy(isLoading = false) }
+        draft.update { it.copy(isLoading = false) }
     }
 }

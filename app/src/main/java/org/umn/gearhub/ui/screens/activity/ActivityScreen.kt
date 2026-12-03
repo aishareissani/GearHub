@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -33,16 +34,22 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,13 +62,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
-import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
+import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.BadgeTone
 import org.umn.gearhub.util.formatDateRange
 import org.umn.gearhub.util.formatRupiah
@@ -77,8 +86,12 @@ private enum class ActivityTab(val label: String) {
 
 @Composable
 fun ActivityScreen(
+    uiState: ActivityUiState,
     onRentalClick: (gearId: Int) -> Unit,
     onConditionClick: (rentalId: Int) -> Unit,
+    onCancelRental: (rentalId: Int) -> Unit,
+    onReturnRental: (rentalId: Int) -> Unit,
+    onClearMessages: () -> Unit,
     onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier,
     isVerified: Boolean = true,
@@ -145,33 +158,47 @@ fun ActivityScreen(
         return
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(uiState.feedbackMessage, uiState.errorMessage) {
+        val message = uiState.errorMessage ?: uiState.feedbackMessage
+        if (message != null) {
+            snackbarHostState.showSnackbar(message)
+            onClearMessages()
+        }
+    }
+
     val tabs = ActivityTab.entries
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var pendingCancelRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingReturnRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
     val tab = tabs[selectedTab]
 
     val tabRentals = when (tab) {
-        ActivityTab.SEMUA -> RentalRepository.list
-        ActivityTab.AKTIF -> RentalRepository.byStatus(RentalStatus.BERLANGSUNG)
-        ActivityTab.MENUNGGU -> RentalRepository.byStatus(RentalStatus.MENUNGGU)
-        ActivityTab.SELESAI -> RentalRepository.byStatus(RentalStatus.SELESAI)
+        ActivityTab.SEMUA -> uiState.rentals
+        ActivityTab.AKTIF -> uiState.rentals.filter { it.status == RentalStatus.BERLANGSUNG }
+        ActivityTab.MENUNGGU -> uiState.rentals.filter { it.status == RentalStatus.MENUNGGU }
+        ActivityTab.SELESAI -> uiState.rentals.filter {
+            it.status == RentalStatus.SELESAI || it.status == RentalStatus.DIBATALKAN
+        }
     }
     val rentals = if (query.isBlank()) {
         tabRentals
     } else {
         tabRentals.filter { rental ->
-            val gear = GearRepository.getById(rental.gearId)
+            val gear = uiState.gearsById[rental.gearId]
             gear != null && (
-                    gear.name.contains(query, ignoreCase = true) ||
-                            gear.ownerName.contains(query, ignoreCase = true)
-                    )
+                gear.name.contains(query, ignoreCase = true) ||
+                    gear.ownerName.contains(query, ignoreCase = true)
+                )
         }
     }
 
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             BottomNavBar(
                 currentRoute = Routes.ACTIVITY,
@@ -199,6 +226,7 @@ fun ActivityScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                SyncStatusChip(state = uiState.syncState)
                 IconButton(onClick = {
                     if (searchActive) query = ""
                     searchActive = !searchActive
@@ -247,7 +275,7 @@ fun ActivityScreen(
             if (rentals.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        if (RentalRepository.loadFailed) "Gagal memuat riwayat sewa" else emptyMessage(tab),
+                        emptyMessage(tab),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -257,16 +285,62 @@ fun ActivityScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    items(rentals, key = { it.id }) { rental ->
-                        RentalCard(
-                            rental = rental,
-                            onClick = { onRentalClick(rental.gearId) },
-                            onConditionClick = { onConditionClick(rental.id) }
-                        )
+                    items(rentals, key = { it.clientId.ifBlank { it.id.toString() } }) { rental ->
+                        val gear = uiState.gearsById[rental.gearId]
+                        if (gear != null) {
+                            RentalCard(
+                                rental = rental,
+                                gear = gear,
+                                total = uiState.totalFor(rental),
+                                onClick = { onRentalClick(rental.gearId) },
+                                onConditionClick = { onConditionClick(rental.id) },
+                                onCancelClick = { pendingCancelRentalId = rental.id },
+                                onReturnClick = { pendingReturnRentalId = rental.id }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    pendingCancelRentalId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelRentalId = null },
+            title = { Text("Batalkan sewa?") },
+            text = { Text("Status sewa akan diubah menjadi Dibatalkan dan tanggal booking akan dilepas.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onCancelRental(id)
+                        pendingCancelRentalId = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("Batalkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCancelRentalId = null }) { Text("Kembali") }
+            }
+        )
+    }
+
+    pendingReturnRentalId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { pendingReturnRentalId = null },
+            title = { Text("Konfirmasi pengembalian?") },
+            text = { Text("Tandai gear ini sudah dikembalikan sehingga status sewa menjadi Selesai.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onReturnRental(id)
+                        pendingReturnRentalId = null
+                    }
+                ) { Text("Konfirmasi") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingReturnRentalId = null }) { Text("Batal") }
+            }
+        )
     }
 }
 
@@ -280,34 +354,40 @@ private fun emptyMessage(tab: ActivityTab) = when (tab) {
 @Composable
 private fun RentalCard(
     rental: Rental,
+    gear: Gear,
+    total: Int,
     onClick: () -> Unit,
-    onConditionClick: () -> Unit
+    onConditionClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onReturnClick: () -> Unit
 ) {
-    val gear = GearRepository.getById(rental.gearId) ?: return
     val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
     val overdue = badge.tone == BadgeTone.OVERDUE
+    val cancelled = rental.status == RentalStatus.DIBATALKAN
     val colors = MaterialTheme.colorScheme
 
     val statusLabel = when (rental.status) {
         RentalStatus.BERLANGSUNG -> if (overdue) "Terlambat" else "Sedang disewa"
         RentalStatus.MENUNGGU -> "Menunggu"
         RentalStatus.SELESAI -> "Selesai"
+        RentalStatus.DIBATALKAN -> "Dibatalkan"
     }
-    val statusColor = if (overdue) colors.error else colors.primary
+    val statusColor = if (overdue || cancelled) colors.error else colors.primary
     val subline = when (rental.status) {
         RentalStatus.BERLANGSUNG -> badge.text
         RentalStatus.MENUNGGU -> "Ambil gear lalu lakukan cek kondisi"
         RentalStatus.SELESAI -> "Sudah dikembalikan"
+        RentalStatus.DIBATALKAN -> "Sewa dibatalkan"
     }
     val sublineColor = when {
-        overdue -> colors.error
+        overdue || cancelled -> colors.error
         rental.status == RentalStatus.SELESAI -> colors.outline
         else -> colors.onSurfaceVariant
     }
     val actionLabel = when (rental.status) {
         RentalStatus.MENUNGGU -> "Cek kondisi"
         RentalStatus.BERLANGSUNG -> "Kembalikan"
-        RentalStatus.SELESAI -> "Sewa lagi"
+        RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> "Sewa lagi"
     }
     val actionContainer = if (rental.status == RentalStatus.MENUNGGU) colors.secondary else colors.surfaceVariant
     val actionContent = if (rental.status == RentalStatus.MENUNGGU) colors.onSecondary else colors.onSurface
@@ -344,12 +424,30 @@ private fun RentalCard(
                     color = statusColor
                 )
             }
-            Text(
-                formatDateRange(rental.pickupDate, rental.returnDate),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.outline,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+            Row(
+                modifier = Modifier.padding(top = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    formatDateRange(rental.pickupDate, rental.returnDate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.outline
+                )
+                if (rental.isPendingSync) {
+                    Surface(
+                        shape = PillShape,
+                        color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer
+                    ) {
+                        Text(
+                            "Belum tersinkron",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
             HorizontalDivider(
                 color = colors.surfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp)
@@ -410,7 +508,7 @@ private fun RentalCard(
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            formatRupiah(RentalRepository.total(rental)),
+                            formatRupiah(total),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -421,10 +519,28 @@ private fun RentalCard(
                 color = colors.surfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp)
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                if (rental.status == RentalStatus.MENUNGGU) {
+                    OutlinedButton(
+                        onClick = onCancelClick,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text("Batalkan", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 FilledTonalButton(
                     onClick = {
-                        if (rental.status == RentalStatus.MENUNGGU) onConditionClick() else onClick()
+                        when (rental.status) {
+                            RentalStatus.MENUNGGU -> onConditionClick()
+                            RentalStatus.BERLANGSUNG -> onReturnClick()
+                            RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> onClick()
+                        }
                     },
                     shape = MaterialTheme.shapes.medium,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
@@ -444,5 +560,15 @@ private fun RentalCard(
 @Preview(showBackground = true, heightDp = 800)
 @Composable
 private fun ActivityScreenPreview() {
-    GearHubTheme { ActivityScreen(onRentalClick = {}, onConditionClick = {}, onBottomNav = {}) }
+    GearHubTheme {
+        ActivityScreen(
+            uiState = ActivityUiState(syncState = SyncIndicatorState.Synced),
+            onRentalClick = {},
+            onConditionClick = {},
+            onCancelRental = {},
+            onReturnRental = {},
+            onClearMessages = {},
+            onBottomNav = {}
+        )
+    }
 }

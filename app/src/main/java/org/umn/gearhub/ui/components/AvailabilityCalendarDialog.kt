@@ -32,33 +32,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import org.umn.gearhub.data.repository.BookingRepository
-import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.data.model.Booking
+import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.formatMonthTitle
+import java.time.LocalDate
 import java.time.YearMonth
 
 private val weekdayLabels = listOf("SUN", "MO", "TUE", "WED", "THU", "FRI", "SAT")
 
 @Composable
 fun AvailabilityCalendarDialog(
-    gearId: Int,
+    gear: Gear,
+    bookings: List<Booking>,
     onDismiss: () -> Unit
 ) {
-    val gear = remember(gearId) { GearRepository.getById(gearId) }
-    if (gear == null) {
-        return
-    }
-
-    val firstMonth = remember(gear) {
-        val today = BookingRepository.daysFromToday(0)
+    val today = remember { LocalDate.now() }
+    val firstMonth = remember(gear, today) {
         YearMonth.from(if (gear.availableFrom.isAfter(today)) gear.availableFrom else today)
     }
-    val lastMonth = remember(gear) {
+    val lastMonth = remember(gear, firstMonth) {
         val last = YearMonth.from(gear.availableUntil)
         if (last < firstMonth) firstMonth else last
     }
@@ -149,7 +145,7 @@ fun AvailabilityCalendarDialog(
                                 } else {
                                     DayCell(
                                         day = date.dayOfMonth,
-                                        isAvailable = BookingRepository.isDateAvailable(gearId, date),
+                                        isAvailable = BookingAvailability.isDateAvailable(gear, bookings, date, today),
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -205,13 +201,5 @@ private fun LegendItem(color: Color, label: String) {
         )
         Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Preview(showBackground = true, heightDp = 800)
-@Composable
-private fun AvailabilityCalendarDialogPreview() {
-    GearHubTheme {
-        AvailabilityCalendarDialog(gearId = 1, onDismiss = {})
     }
 }

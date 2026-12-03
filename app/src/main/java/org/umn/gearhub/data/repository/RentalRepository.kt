@@ -1,82 +1,155 @@
 package org.umn.gearhub.data.repository
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.postgrest.from
-import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.umn.gearhub.data.local.BookingDao
+import org.umn.gearhub.data.local.BookingEntity
+import org.umn.gearhub.data.local.GearDao
+import org.umn.gearhub.data.local.RentalDao
+import org.umn.gearhub.data.local.RentalEntity
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
-import org.umn.gearhub.data.remote.RentalRow
-import org.umn.gearhub.data.remote.supabase
-import org.umn.gearhub.util.PriceCalculator
+import org.umn.gearhub.data.model.SyncState
+import org.umn.gearhub.data.sync.DeleteAction
+import org.umn.gearhub.data.sync.SyncConflictResolver
+import org.umn.gearhub.data.sync.SyncScheduler
+import org.umn.gearhub.util.BookingAvailability
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
+import java.util.UUID
 
-object RentalRepository {
-    var list: List<Rental> by mutableStateOf(emptyList())
-        private set
+/**
+ * Offline-first repository for Rentals. Room is the single source of truth;
+ * creating, updating status (picked-up, returned, cancelled), and deleting rentals all work offline
+ * and sync automatically once connectivity returns.
+ */
+class RentalRepository(
+    private val rentalDao: RentalDao,
+    private val bookingDao: BookingDao,
+    private val gearDao: GearDao,
+    private val authRepository: AuthRepository,
+    private val syncScheduler: SyncScheduler
+) {
+    fun observeAll(): Flow<List<Rental>> =
+        rentalDao.observeActive().map { entities -> entities.map(RentalEntity::toRental) }
 
-    var loadFailed by mutableStateOf(false)
-        private set
+    fun observeById(id: Int): Flow<Rental?> =
+        rentalDao.observeById(id).map { it?.toRental() }
 
-    fun byStatus(status: RentalStatus): List<Rental> = list.filter { it.status == status }
+    suspend fun createRental(
+        gearId: Int,
+        pickup: LocalDate,
+        returnDate: LocalDate,
+        methodId: Int
+    ): Result<Rental> = runCatching {
+        val bookings = bookingDao.getAll().map(BookingEntity::toBooking)
+        if (BookingAvailability.hasConflict(bookings, gearId, pickup, returnDate)) {
+            throw IllegalStateException("Gear sudah dibooking pada tanggal tersebut")
+        }
 
-    fun total(rental: Rental): Int {
-        val price = GearRepository.getById(rental.gearId)?.pricePerDay ?: 0
-        val days = ChronoUnit.DAYS.between(rental.pickupDate, rental.returnDate).toInt()
-        return price * days + PriceCalculator.SERVICE_FEE + PriceCalculator.DEPOSIT
-    }
+        val gear = gearDao.getById(gearId)
+        val clientId = UUID.randomUUID().toString()
+        val nextNegativeId = minOf(0, rentalDao.minLocalId() ?: 0) - 1
+        val now = System.currentTimeMillis()
+        val initialStatus = if (LocalDate.now().isBefore(pickup)) RentalStatus.MENUNGGU else RentalStatus.BERLANGSUNG
 
-    /** Row-level security returns only the signed-in user's rentals. */
-    suspend fun load() {
-        loadFailed = false
-        val userId = supabase.auth.currentUserOrNull()?.id
-        list = runCatching {
-            supabase.from("rentals")
-                .select {
-                    if (userId != null) {
-                        filter { eq("user_id", userId) }
-                    }
-                    order("pickup_date", Order.DESCENDING)
-                }
-                .decodeList<RentalRow>()
-                .map(RentalRow::toRental)
-        }.getOrDefault(emptyList())
-    }
-
-    suspend fun loadOrFlag() {
-        runCatching { load() }.onFailure { loadFailed = true }
-    }
-
-    suspend fun create(gearId: Int, pickup: LocalDate, returnDate: LocalDate, methodId: Int) {
-        val userId = supabase.auth.currentUserOrNull()?.id
-        val row = RentalRow(
-            gearId = gearId,
+        val entity = RentalEntity(
+            clientId = clientId,
+            localId = nextNegativeId,
+            serverId = null,
+            userId = authRepository.currentUserId(),
+            gearId = gear?.stableId ?: gearId,
+            gearClientId = gear?.clientId,
             pickupDate = pickup.toString(),
             returnDate = returnDate.toString(),
             paymentMethodId = methodId,
-            userId = userId
+            statusOverride = initialStatus.name,
+            updatedAtMillis = now,
+            syncState = SyncState.PENDING_UPSERT.name,
+            deleted = false
         )
-        val saved = supabase.from("rentals").insert(row) { select() }.decodeSingle<RentalRow>()
-        list = listOf(saved.toRental()) + list
-        BookingRepository.load()
+        rentalDao.upsert(entity)
+        // Mirror booking locally immediately so offline availability calendar blocks the chosen range.
+        bookingDao.upsert(
+            BookingEntity(
+                id = "rental-$clientId",
+                serverId = null,
+                gearId = entity.gearId,
+                startDate = entity.pickupDate,
+                endDate = entity.returnDate,
+                sourceRentalClientId = clientId
+            )
+        )
+        syncScheduler.enqueueSync()
+        entity.toRental()
     }
 
-    fun markAsPickedUp(rentalId: Int) {
+    suspend fun markAsPickedUp(rentalId: Int): Result<Unit> = runCatching {
+        val existing = rentalDao.getById(rentalId)
+            ?: throw IllegalStateException("Data sewa tidak ditemukan")
         val today = LocalDate.now()
-        list = list.map { rental ->
-            if (rental.id == rentalId) {
-                rental.copy(pickupDate = if (rental.pickupDate.isAfter(today)) today else rental.pickupDate)
-            } else {
-                rental
+        val currentPickup = LocalDate.parse(existing.pickupDate)
+        val adjustedPickup = if (currentPickup.isAfter(today)) today else currentPickup
+        rentalDao.upsert(
+            existing.copy(
+                pickupDate = adjustedPickup.toString(),
+                statusOverride = RentalStatus.BERLANGSUNG.name,
+                updatedAtMillis = System.currentTimeMillis(),
+                syncState = SyncState.PENDING_UPSERT.name
+            )
+        )
+        syncScheduler.enqueueSync()
+    }
+
+    suspend fun markAsReturned(rentalId: Int): Result<Unit> = runCatching {
+        val existing = rentalDao.getById(rentalId)
+            ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        rentalDao.upsert(
+            existing.copy(
+                statusOverride = RentalStatus.SELESAI.name,
+                updatedAtMillis = System.currentTimeMillis(),
+                syncState = SyncState.PENDING_UPSERT.name
+            )
+        )
+        syncScheduler.enqueueSync()
+    }
+
+    suspend fun cancelRental(rentalId: Int): Result<Unit> = runCatching {
+        val existing = rentalDao.getById(rentalId)
+            ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        rentalDao.upsert(
+            existing.copy(
+                statusOverride = RentalStatus.DIBATALKAN.name,
+                updatedAtMillis = System.currentTimeMillis(),
+                syncState = SyncState.PENDING_UPSERT.name
+            )
+        )
+        bookingDao.deleteByRentalClientId(existing.clientId)
+        syncScheduler.enqueueSync()
+    }
+
+    suspend fun deleteRental(rentalId: Int): Result<Unit> = runCatching {
+        val existing = rentalDao.getById(rentalId)
+            ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        bookingDao.deleteByRentalClientId(existing.clientId)
+        when (SyncConflictResolver.deleteAction(existing.serverId)) {
+            DeleteAction.HARD_DELETE_LOCAL -> {
+                rentalDao.hardDeleteByClientId(existing.clientId)
+            }
+            DeleteAction.MARK_TOMBSTONE -> {
+                rentalDao.upsert(
+                    existing.copy(
+                        deleted = true,
+                        syncState = SyncState.PENDING_DELETE.name,
+                        updatedAtMillis = System.currentTimeMillis()
+                    )
+                )
+                syncScheduler.enqueueSync()
             }
         }
     }
 
-    fun clear() {
-        list = emptyList()
-        loadFailed = false
+    suspend fun clearLocalRentals() {
+        rentalDao.clearAll()
+        bookingDao.deleteAllLocalRentalBookings()
     }
 }

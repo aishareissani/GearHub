@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.umn.gearhub.data.dummy.DummyPayments
 import org.umn.gearhub.data.model.PaymentMethod
-import org.umn.gearhub.data.repository.GearRepository
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.ui.components.GearHubHeader
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.GearHubTheme
@@ -41,10 +41,11 @@ import org.umn.gearhub.util.formatRupiah
 
 @Composable
 fun PaymentScreen(
+    viewModel: PaymentViewModel,
     onBack: () -> Unit,
     onPaid: (gearId: Int, pickup: Long, returnDate: Long, methodId: Int) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: PaymentViewModel = viewModel()
+    syncState: SyncIndicatorState? = null
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -60,6 +61,7 @@ fun PaymentScreen(
         onBack = onBack,
         onMethodSelected = viewModel::onMethodSelected,
         onPay = viewModel::onPay,
+        syncState = syncState,
         modifier = modifier
     )
 }
@@ -70,7 +72,8 @@ fun PaymentContent(
     onBack: () -> Unit,
     onMethodSelected: (Int) -> Unit,
     onPay: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncState: SyncIndicatorState? = null
 ) {
     if (state.gear == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -88,7 +91,7 @@ fun PaymentContent(
             .background(MaterialTheme.colorScheme.surface)
             .statusBarsPadding()
     ) {
-        GearHubHeader(title = "Pembayaran", onBack = onBack)
+        GearHubHeader(title = "Pembayaran", onBack = onBack, syncState = syncState)
 
         Column(
             modifier = Modifier
@@ -197,7 +200,7 @@ private fun PaymentContentPreview() {
     GearHubTheme {
         PaymentContent(
             state = PaymentUiState(
-                gear = GearRepository.list.first(),
+                gear = null,
                 pickupMillis = today + DateUtils.DAY_MILLIS,
                 returnMillis = today + 4 * DateUtils.DAY_MILLIS
             ),

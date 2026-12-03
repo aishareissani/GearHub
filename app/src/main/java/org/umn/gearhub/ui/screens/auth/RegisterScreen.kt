@@ -11,7 +11,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import org.umn.gearhub.data.repository.AuthRepository
 import org.umn.gearhub.ui.components.AuthButton
 import org.umn.gearhub.ui.components.AuthScaffold
 import org.umn.gearhub.ui.components.AuthSwitchPrompt
@@ -21,6 +20,7 @@ import org.umn.gearhub.util.AuthValidator
 
 @Composable
 fun RegisterScreen(
+    onSignUp: suspend (name: String, email: String, password: String) -> Result<Unit>,
     onRegisterSuccess: () -> Unit,
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -42,7 +42,7 @@ fun RegisterScreen(
 
     LaunchedEffect(isLoading) {
         if (isLoading) {
-            AuthRepository.signUp(name, email, password)
+            onSignUp(name, email, password)
                 .onSuccess { onRegisterSuccess() }
                 .onFailure {
                     registerError = it.message
@@ -119,6 +119,10 @@ fun RegisterScreen(
 @Composable
 private fun RegisterScreenPreview() {
     GearHubTheme {
-        RegisterScreen(onRegisterSuccess = {}, onLoginClick = {})
+        RegisterScreen(
+            onSignUp = { _, _, _ -> Result.success(Unit) },
+            onRegisterSuccess = {},
+            onLoginClick = {}
+        )
     }
 }

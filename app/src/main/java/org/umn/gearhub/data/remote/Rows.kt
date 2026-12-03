@@ -1,18 +1,24 @@
 package org.umn.gearhub.data.remote
 
-import io.github.jan.supabase.auth.auth
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import org.umn.gearhub.R
+import org.umn.gearhub.data.local.BookingEntity
+import org.umn.gearhub.data.local.GearEntity
+import org.umn.gearhub.data.local.RentalEntity
 import org.umn.gearhub.data.model.Booking
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.model.Rental
+import org.umn.gearhub.data.model.RentalStatus
+import org.umn.gearhub.data.model.SyncState
+import org.umn.gearhub.data.sync.SyncConflictResolver
+import org.umn.gearhub.util.resolveGearImageSource
 import java.time.LocalDate
 
 @Serializable
 data class GearRow(
     val id: Int? = null,
+    @SerialName("client_id") val clientId: String? = null,
     @SerialName("owner_id") val ownerId: String? = null,
     val name: String,
     val category: String,
@@ -27,13 +33,21 @@ data class GearRow(
     val included: List<String>,
     @SerialName("available_from") val availableFrom: String,
     @SerialName("available_until") val availableUntil: String,
-    val images: List<String>
+    val images: List<String>,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val deleted: Boolean = false
 ) {
-    fun toGear() = Gear(
+    fun resolvedClientId(): String {
+        if (!clientId.isNullOrBlank()) return clientId
+        val serverId = requireNotNull(id) { "gears row without id or client_id" }
+        return SyncConflictResolver.fallbackClientId("gear", serverId)
+    }
+
+    fun toGear(): Gear = Gear(
         id = requireNotNull(id) { "gears row without id" },
         ownerId = ownerId,
         name = name,
-        category = GearCategory.valueOf(category),
+        category = runCatching { GearCategory.valueOf(category) }.getOrDefault(GearCategory.KAMERA),
         pricePerDay = pricePerDay,
         rating = rating,
         reviewCount = reviewCount,
@@ -45,38 +59,64 @@ data class GearRow(
         included = included,
         availableFrom = LocalDate.parse(availableFrom),
         availableUntil = LocalDate.parse(availableUntil),
-        images = images.mapNotNull(::parseImageSource)
+        images = images.mapNotNull(::resolveGearImageSource),
+        clientId = resolvedClientId(),
+        rawImages = images,
+        syncState = SyncState.SYNCED,
+        updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt)
     )
 
+    fun toEntity(existingLocalId: Int? = null): GearEntity {
+        val serverId = requireNotNull(id) { "gears row without id" }
+        return GearEntity(
+            clientId = resolvedClientId(),
+            localId = existingLocalId ?: serverId,
+            serverId = serverId,
+            ownerId = ownerId,
+            name = name,
+            category = category,
+            pricePerDay = pricePerDay,
+            rating = rating,
+            reviewCount = reviewCount,
+            distanceKm = distanceKm,
+            ownerName = ownerName,
+            location = location,
+            description = description,
+            specs = specs,
+            included = included,
+            availableFrom = availableFrom,
+            availableUntil = availableUntil,
+            images = images,
+            updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
+            syncState = SyncState.SYNCED.name,
+            deleted = deleted
+        )
+    }
+
     companion object {
-        fun from(gear: Gear) = GearRow(
-            ownerId = supabase.auth.currentUserOrNull()?.id,
-            name = gear.name,
-            category = gear.category.name,
-            pricePerDay = gear.pricePerDay,
-            rating = gear.rating,
-            reviewCount = gear.reviewCount,
-            distanceKm = gear.distanceKm,
-            ownerName = gear.ownerName,
-            location = gear.location,
-            description = gear.description,
-            specs = gear.specs,
-            included = gear.included,
-            availableFrom = gear.availableFrom.toString(),
-            availableUntil = gear.availableUntil.toString(),
-            images = gear.images.map { it.toString() }
+        fun fromEntity(entity: GearEntity, resolvedImages: List<String>, ownerId: String?): GearRow = GearRow(
+            id = null,
+            clientId = entity.clientId,
+            ownerId = entity.ownerId ?: ownerId,
+            name = entity.name,
+            category = entity.category,
+            pricePerDay = entity.pricePerDay,
+            rating = entity.rating,
+            reviewCount = entity.reviewCount,
+            distanceKm = entity.distanceKm,
+            ownerName = entity.ownerName,
+            location = entity.location,
+            description = entity.description,
+            specs = entity.specs,
+            included = entity.included,
+            availableFrom = entity.availableFrom,
+            availableUntil = entity.availableUntil,
+            images = resolvedImages,
+            updatedAt = SyncConflictResolver.formatIsoInstant(entity.updatedAtMillis),
+            deleted = entity.deleted
         )
     }
 }
-
-// Parses either HTTP URL strings or local drawable resource names.
-private fun parseImageSource(source: String): Any? =
-    if (source.startsWith("http://") || source.startsWith("https://")) source
-    else drawableId(source)
-
-// Seeded gear photos ship as drawables, so the database stores their resource names.
-private fun drawableId(name: String): Int? =
-    runCatching { R.drawable::class.java.getField(name).getInt(null) }.getOrNull()
 
 @Serializable
 data class BookingRow(
@@ -86,21 +126,79 @@ data class BookingRow(
     @SerialName("end_date") val endDate: String
 ) {
     fun toBooking() = Booking(id, gearId, LocalDate.parse(startDate), LocalDate.parse(endDate))
+
+    fun toEntity() = BookingEntity(
+        id = "server-$id",
+        serverId = id,
+        gearId = gearId,
+        startDate = startDate,
+        endDate = endDate,
+        sourceRentalClientId = null
+    )
 }
 
 @Serializable
 data class RentalRow(
     val id: Int? = null,
+    @SerialName("client_id") val clientId: String? = null,
     @SerialName("gear_id") val gearId: Int,
     @SerialName("pickup_date") val pickupDate: String,
     @SerialName("return_date") val returnDate: String,
     @SerialName("payment_method_id") val paymentMethodId: Int,
-    @SerialName("user_id") val userId: String? = null
+    @SerialName("user_id") val userId: String? = null,
+    val status: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val deleted: Boolean = false
 ) {
+    fun resolvedClientId(): String {
+        if (!clientId.isNullOrBlank()) return clientId
+        val serverId = requireNotNull(id) { "rentals row without id or client_id" }
+        return SyncConflictResolver.fallbackClientId("rental", serverId)
+    }
+
     fun toRental() = Rental(
         id = requireNotNull(id) { "rentals row without id" },
         gearId = gearId,
         pickupDate = LocalDate.parse(pickupDate),
-        returnDate = LocalDate.parse(returnDate)
+        returnDate = LocalDate.parse(returnDate),
+        clientId = resolvedClientId(),
+        paymentMethodId = paymentMethodId,
+        statusOverride = RentalStatus.fromStringOrNull(status),
+        syncState = SyncState.SYNCED,
+        updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt)
     )
+
+    fun toEntity(existingLocalId: Int? = null, gearClientId: String? = null): RentalEntity {
+        val serverId = requireNotNull(id) { "rentals row without id" }
+        return RentalEntity(
+            clientId = resolvedClientId(),
+            localId = existingLocalId ?: serverId,
+            serverId = serverId,
+            userId = userId,
+            gearId = gearId,
+            gearClientId = gearClientId,
+            pickupDate = pickupDate,
+            returnDate = returnDate,
+            paymentMethodId = paymentMethodId,
+            statusOverride = status,
+            updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
+            syncState = SyncState.SYNCED.name,
+            deleted = deleted
+        )
+    }
+
+    companion object {
+        fun fromEntity(entity: RentalEntity, gearServerId: Int, userId: String?): RentalRow = RentalRow(
+            id = null,
+            clientId = entity.clientId,
+            gearId = gearServerId,
+            pickupDate = entity.pickupDate,
+            returnDate = entity.returnDate,
+            paymentMethodId = entity.paymentMethodId,
+            userId = entity.userId ?: userId,
+            status = entity.statusOverride,
+            updatedAt = SyncConflictResolver.formatIsoInstant(entity.updatedAtMillis),
+            deleted = entity.deleted
+        )
+    }
 }

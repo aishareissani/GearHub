@@ -20,7 +20,12 @@ data class Gear(
     val availableUntil: LocalDate,
     val images: List<Any> = emptyList(),
     val latitude: Double = 0.0,
-    val longitude: Double = 0.0
+    val longitude: Double = 0.0,
+    val clientId: String = "",
+    val rawImages: List<String> = emptyList(),
+    val syncState: SyncState = SyncState.SYNCED,
+    val updatedAtMillis: Long = 0L
 ) {
     val imageRes: Any? get() = images.firstOrNull()
+    val isPendingSync: Boolean get() = syncState != SyncState.SYNCED
 }

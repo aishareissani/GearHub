@@ -24,12 +24,11 @@ import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.ManageAccounts
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -37,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +44,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,27 +59,32 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.umn.gearhub.data.model.User
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
+import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.initialsOf
 
 private val faqItems = listOf(
     "Bagaimana cara menyewa gear?" to
-            "Pilih gear dari Beranda atau Pencarian, buka halaman detailnya, pilih tanggal pickup dan return, lalu ajukan sewa dan selesaikan pembayaran.",
+        "Pilih gear dari Beranda atau Pencarian, buka halaman detailnya, pilih tanggal pickup dan return, lalu ajukan sewa dan selesaikan pembayaran.",
     "Bagaimana cara menyewakan gear?" to
-            "Buka menu Tambah gear, isi informasi, detail, dan harga gear kamu, lalu tinjau dan terbitkan. Fitur ini butuh akun yang sudah terverifikasi.",
+        "Buka menu Tambah gear, isi informasi, detail, dan harga gear kamu, lalu tinjau dan terbitkan. Fitur ini butuh akun yang sudah terverifikasi.",
     "Kenapa beberapa menu terkunci?" to
-            "Tambah gear dan Aktivitas sewa baru bisa dipakai setelah akun terverifikasi dengan KTM.",
-    "Di mana saya bisa melihat status sewa?" to
-            "Buka menu Aktivitas untuk melihat sewa yang sedang berlangsung, menunggu, dan yang sudah selesai."
+        "Tambah gear dan Aktivitas sewa baru bisa dipakai setelah akun terverifikasi dengan KTM.",
+    "Bagaimana cara kerja mode offline?" to
+        "Semua data gear dan sewa disimpan di perangkat (Room). Perubahan saat offline otomatis disinkronkan saat koneksi internet kembali."
 )
 
 @Composable
 fun ProfileScreen(
     currentUser: User?,
     isVerified: Boolean,
+    syncState: SyncIndicatorState,
+    onUpdateDisplayName: suspend (String) -> Result<User>,
     onStartVerification: () -> Unit,
     onAddGear: () -> Unit,
     onMyGears: () -> Unit,
@@ -87,11 +93,14 @@ fun ProfileScreen(
     onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val scope = rememberCoroutineScope()
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
+    var showEditProfile by rememberSaveable { mutableStateOf(false) }
+    var showSyncInfo by rememberSaveable { mutableStateOf(false) }
     var showVerificationPrompt by rememberSaveable { mutableStateOf(false) }
 
-    val name = currentUser?.name ?: "Jane Doe"
+    val name = currentUser?.name ?: "Pengguna GearHub"
 
     if (showVerificationPrompt) {
         Scaffold(
@@ -180,12 +189,20 @@ fun ProfileScreen(
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
         ) {
-            Text(
-                "Profil",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Profil",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                SyncStatusChip(state = syncState, onClick = { showSyncInfo = true })
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
             Column(
@@ -193,7 +210,7 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .padding(top = 24.dp, bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val base = MaterialTheme.colorScheme.secondary
                 Box(
@@ -217,6 +234,13 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
+                currentUser?.email?.takeIf { it.isNotBlank() }?.let { email ->
+                    Text(
+                        email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (!isVerified) {
@@ -228,11 +252,17 @@ fun ProfileScreen(
 
             SectionTitle("Akun")
             MenuGroup {
-                MenuRow(Icons.Outlined.ManageAccounts, "Edit profil", onClick = {})
+                MenuRow(
+                    Icons.Outlined.ManageAccounts,
+                    "Edit profil",
+                    onClick = { showEditProfile = true }
+                )
                 MenuDivider()
-                MenuRow(Icons.Outlined.Settings, "Pengaturan", onClick = {})
-                MenuDivider()
-                MenuRow(Icons.Outlined.Language, "Pilihan bahasa", onClick = {})
+                MenuRow(
+                    Icons.Outlined.CloudSync,
+                    "Status sinkronisasi",
+                    onClick = { showSyncInfo = true }
+                )
             }
 
             SectionTitle("Gear saya")
@@ -274,6 +304,93 @@ fun ProfileScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showEditProfile) {
+        var nameInput by rememberSaveable(name) { mutableStateOf(name) }
+        var saving by rememberSaveable { mutableStateOf(false) }
+        var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { if (!saving) showEditProfile = false },
+            title = { Text("Edit profil") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = {
+                            nameInput = it
+                            saveError = null
+                        },
+                        label = { Text("Nama tampilan") },
+                        singleLine = true,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    saveError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        if (nameInput.isBlank()) {
+                            saveError = "Nama tidak boleh kosong"
+                            return@TextButton
+                        }
+                        saving = true
+                        scope.launch {
+                            onUpdateDisplayName(nameInput)
+                                .onSuccess {
+                                    saving = false
+                                    showEditProfile = false
+                                }
+                                .onFailure { err ->
+                                    saving = false
+                                    saveError = err.message ?: "Gagal menyimpan perubahan nama"
+                                }
+                        }
+                    }
+                ) { Text(if (saving) "Menyimpan..." else "Simpan") }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { showEditProfile = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (showSyncInfo) {
+        val statusDescription = when (syncState) {
+            SyncIndicatorState.Synced -> "Semua data lokal sudah tersinkron dengan server Supabase."
+            is SyncIndicatorState.Syncing -> "Sedang menyinkronkan data (${syncState.pendingCount} perubahan tertunda)..."
+            is SyncIndicatorState.Pending -> if (syncState.isOnline) {
+                "Tersambung internet. ${syncState.count} perubahan sedang dijadwalkan untuk sinkronisasi otomatis."
+            } else {
+                "Perangkat sedang offline. ${syncState.count} perubahan tersimpan aman di perangkat dan akan otomatis disinkronkan saat koneksi kembali."
+            }
+            SyncIndicatorState.Offline -> "Perangkat sedang offline. Kamu tetap bisa melihat, menambah, mengubah, atau menghapus data."
+            is SyncIndicatorState.Error -> syncState.message
+        }
+        AlertDialog(
+            onDismissRequest = { showSyncInfo = false },
+            title = { Text("Status sinkronisasi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SyncStatusChip(state = syncState)
+                    Text(statusDescription, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Strategi konflik: Last-Write-Wins (updated_at) dengan UUID client_id agar tidak duplikat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSyncInfo = false }) { Text("Tutup") }
+            }
+        )
     }
 
     if (showHelp) {
@@ -469,19 +586,8 @@ private fun ProfileScreenUnverifiedPreview() {
         ProfileScreen(
             currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
             isVerified = false,
-            onStartVerification = {},
-            onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
-        )
-    }
-}
-
-@Preview(showBackground = true, heightDp = 900)
-@Composable
-private fun ProfileScreenVerifiedPreview() {
-    GearHubTheme {
-        ProfileScreen(
-            currentUser = User("Jane Doe", "jane.doe@student.umn.ac.id"),
-            isVerified = true,
+            syncState = SyncIndicatorState.Synced,
+            onUpdateDisplayName = { Result.success(User(it, "jane.doe@student.umn.ac.id")) },
             onStartVerification = {},
             onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
         )

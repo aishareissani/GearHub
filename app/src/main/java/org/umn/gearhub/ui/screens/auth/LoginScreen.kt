@@ -11,7 +11,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import org.umn.gearhub.data.model.User
-import org.umn.gearhub.data.repository.AuthRepository
 import org.umn.gearhub.ui.components.AuthButton
 import org.umn.gearhub.ui.components.AuthScaffold
 import org.umn.gearhub.ui.components.AuthSwitchPrompt
@@ -21,6 +20,7 @@ import org.umn.gearhub.util.AuthValidator
 
 @Composable
 fun LoginScreen(
+    onSignIn: suspend (email: String, password: String) -> Result<User>,
     onLoginSuccess: (User) -> Unit,
     onRegisterClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -39,7 +39,7 @@ fun LoginScreen(
 
     LaunchedEffect(isLoading) {
         if (isLoading) {
-            AuthRepository.signIn(email, password)
+            onSignIn(email, password)
                 .onSuccess(onLoginSuccess)
                 .onFailure {
                     loginError = it.message
@@ -104,6 +104,10 @@ fun LoginScreen(
 @Composable
 private fun LoginScreenPreview() {
     GearHubTheme {
-        LoginScreen(onLoginSuccess = {}, onRegisterClick = {})
+        LoginScreen(
+            onSignIn = { _, _ -> Result.failure(IllegalStateException()) },
+            onLoginSuccess = {},
+            onRegisterClick = {}
+        )
     }
 }

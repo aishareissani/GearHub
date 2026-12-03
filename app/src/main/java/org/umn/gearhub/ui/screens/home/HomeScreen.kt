@@ -29,16 +29,23 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -49,22 +56,26 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.umn.gearhub.R
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
+import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.User
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.ui.theme.PillShape
+import org.umn.gearhub.util.formatDateRange
 import org.umn.gearhub.util.gearDistanceKm
 import org.umn.gearhub.util.gearDistanceLabel
 import org.umn.gearhub.util.initialsOf
 
 @Composable
 fun HomeScreen(
+    uiState: HomeUiState,
     selectedLocation: String,
     onLocationClick: () -> Unit,
     onGearClick: (Int) -> Unit,
@@ -78,8 +89,8 @@ fun HomeScreen(
     isVerified: Boolean = true,
     onUnverifiedClick: () -> Unit = {}
 ) {
-    val nearby = remember(selectedLocation, activeLocation) {
-        GearRepository.list
+    val nearby = remember(uiState.gears, selectedLocation, activeLocation) {
+        uiState.gears
             .sortedBy { gearDistanceKm(activeLocation, it) }
             .take(6)
     }
@@ -89,6 +100,13 @@ fun HomeScreen(
         bottomEnd = ZeroCornerSize
     )
     val initials = currentUser?.let { initialsOf(it.name) } ?: "G"
+    var showNotifications by rememberSaveable { mutableStateOf(false) }
+
+    val activeRentals = remember(uiState.rentals) {
+        uiState.rentals.filter {
+            it.status == RentalStatus.MENUNGGU || it.status == RentalStatus.BERLANGSUNG
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -143,7 +161,7 @@ fun HomeScreen(
                     Modifier
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -176,7 +194,7 @@ fun HomeScreen(
                         }
 
                         Surface(
-                            onClick = { },
+                            onClick = { showNotifications = true },
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.3f),
                             modifier = Modifier.size(40.dp)
@@ -190,6 +208,7 @@ fun HomeScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Surface(
+                            onClick = { onBottomNav(Routes.PROFILE) },
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(40.dp)
@@ -202,6 +221,13 @@ fun HomeScreen(
                                 )
                             }
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        SyncStatusChip(state = uiState.syncState)
                     }
 
                     Surface(
@@ -298,27 +324,100 @@ fun HomeScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader("Terdekat untukmu", onArrowClick = onSearchClick)
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(nearby, key = { it.id }) { gear ->
-                            GearCard(
-                                gear = gear,
-                                onClick = { onGearClick(gear.id) },
-                                modifier = Modifier.width(168.dp),
-                                distanceLabel = gearDistanceLabel(
+                    if (nearby.isEmpty()) {
+                        Text(
+                            text = if (uiState.syncState == SyncIndicatorState.Offline) {
+                                "Belum ada data gear tersimpan lokal. Hubungkan internet untuk sinkronisasi."
+                            } else {
+                                "Memuat daftar gear..."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            items(nearby, key = { it.clientId.ifBlank { it.id.toString() } }) { gear ->
+                                GearCard(
                                     gear = gear,
-                                    selectedLocation = selectedLocation,
-                                    activeLocation = activeLocation,
-                                    isUsingGPS = isUsingGPS
+                                    onClick = { onGearClick(gear.id) },
+                                    modifier = Modifier.width(168.dp),
+                                    distanceLabel = gearDistanceLabel(
+                                        gear = gear,
+                                        selectedLocation = selectedLocation,
+                                        activeLocation = activeLocation,
+                                        isUsingGPS = isUsingGPS
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showNotifications) {
+        val gearMap = remember(uiState.gears) { uiState.gears.associateBy { it.id } }
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            title = { Text("Notifikasi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (val sync = uiState.syncState) {
+                        is SyncIndicatorState.Pending -> Text(
+                            "Ada ${sync.count} perubahan lokal menunggu sinkronisasi otomatis.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        is SyncIndicatorState.Error -> Text(
+                            sync.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        SyncIndicatorState.Offline -> Text(
+                            "Kamu sedang offline. Perubahan akan otomatis disinkronkan saat online.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        else -> Unit
+                    }
+
+                    if (activeRentals.isEmpty()) {
+                        Text(
+                            "Belum ada pengingat sewa aktif.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        activeRentals.take(5).forEachIndexed { index, rental ->
+                            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                            val gearName = gearMap[rental.gearId]?.name ?: "Gear #${rental.gearId}"
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(gearName, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${rental.status.label} • ${formatDateRange(rental.pickupDate, rental.returnDate)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (activeRentals.isNotEmpty() && isVerified) {
+                    TextButton(
+                        onClick = {
+                            showNotifications = false
+                            onBottomNav(Routes.ACTIVITY)
+                        }
+                    ) { Text("Lihat Aktivitas") }
+                }
+                TextButton(onClick = { showNotifications = false }) { Text("Tutup") }
+            }
+        )
     }
 }
 
@@ -370,6 +469,7 @@ private fun CategoryItem(category: GearCategory, onClick: () -> Unit) {
 private fun HomeScreenPreview() {
     GearHubTheme {
         HomeScreen(
+            uiState = HomeUiState(syncState = SyncIndicatorState.Synced),
             selectedLocation = DummyLocations.DEFAULT,
             onLocationClick = {},
             onGearClick = {},

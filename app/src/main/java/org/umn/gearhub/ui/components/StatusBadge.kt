@@ -24,7 +24,7 @@ fun StatusBadge(
         BadgeTone.ACTIVE -> colors.primaryContainer to colors.onPrimaryContainer
         BadgeTone.WAITING -> colors.secondaryContainer to colors.onSecondaryContainer
         BadgeTone.DONE -> colors.surfaceVariant to colors.onSurfaceVariant
-        BadgeTone.OVERDUE -> colors.errorContainer to colors.onErrorContainer
+        BadgeTone.OVERDUE, BadgeTone.CANCELLED -> colors.errorContainer to colors.onErrorContainer
     }
     Surface(
         color = container,
