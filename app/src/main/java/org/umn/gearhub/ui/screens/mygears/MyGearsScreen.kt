@@ -130,7 +130,10 @@ fun MyGearsScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(uiState.gears, key = { it.clientId.ifBlank { it.id.toString() } }) { gear ->
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.animateItem(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         GearCard(
                             gear = gear,
                             onClick = { onGearClick(gear.id) },
