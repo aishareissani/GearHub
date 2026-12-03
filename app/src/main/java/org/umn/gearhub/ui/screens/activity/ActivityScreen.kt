@@ -288,15 +288,17 @@ fun ActivityScreen(
                     items(rentals, key = { it.clientId.ifBlank { it.id.toString() } }) { rental ->
                         val gear = uiState.gearsById[rental.gearId]
                         if (gear != null) {
-                            RentalCard(
-                                rental = rental,
-                                gear = gear,
-                                total = uiState.totalFor(rental),
-                                onClick = { onRentalClick(rental.gearId) },
-                                onConditionClick = { onConditionClick(rental.id) },
-                                onCancelClick = { pendingCancelRentalId = rental.id },
-                                onReturnClick = { pendingReturnRentalId = rental.id }
-                            )
+                            Box(Modifier.animateItem()) {
+                                RentalCard(
+                                    rental = rental,
+                                    gear = gear,
+                                    total = uiState.totalFor(rental),
+                                    onClick = { onRentalClick(rental.gearId) },
+                                    onConditionClick = { onConditionClick(rental.id) },
+                                    onCancelClick = { pendingCancelRentalId = rental.id },
+                                    onReturnClick = { pendingReturnRentalId = rental.id }
+                                )
+                            }
                         }
                     }
                 }

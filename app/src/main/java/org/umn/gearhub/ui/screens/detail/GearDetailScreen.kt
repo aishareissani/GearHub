@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.ui.animation.sharedGearImage
 import org.umn.gearhub.ui.components.AvailabilityCalendarDialog
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.PillShape
@@ -243,6 +244,7 @@ private fun ImageHeader(gear: Gear, onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 90.dp, vertical = 64.dp)
+                        .then(if (page == 0) Modifier.sharedGearImage(gear.id) else Modifier)
                 )
             }
         }

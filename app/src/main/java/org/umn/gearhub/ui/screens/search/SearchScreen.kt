@@ -232,6 +232,7 @@ fun SearchScreen(
                             gear = gear,
                             onClick = { onGearClick(gear.id) },
                             modifier = Modifier
+                                .animateItem()
                                 .fillMaxWidth()
                                 .fillMaxHeight(),
                             distanceLabel = gearDistanceLabel(

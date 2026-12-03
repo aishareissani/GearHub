@@ -32,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.ui.animation.sharedGearImage
 import org.umn.gearhub.util.formatRupiah
 
 @Composable
@@ -68,6 +69,7 @@ fun GearCard(
                             .fillMaxWidth()
                             .height(100.dp)
                             .padding(8.dp)
+                            .sharedGearImage(gear.id)
                     )
                 }
                 Surface(
