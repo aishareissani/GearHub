@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -22,6 +23,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.umn.gearhub.data.dummy.DummyLocations
+import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
 import org.umn.gearhub.ui.animation.LocalSharedTransitionScope
 import org.umn.gearhub.ui.animation.ProvideNavAnimatedScope
@@ -82,6 +84,11 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     val unverifiedHandler: () -> Unit = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } }
     val locationState by locationViewModel.uiState.collectAsState()
     var selectedLocation by rememberSaveable { mutableStateOf(DummyLocations.DEFAULT) }
+    var previewGear by remember { mutableStateOf<Gear?>(null) }
+    val openGear: (Int, List<Gear>) -> Unit = { id, gears ->
+        previewGear = gears.firstOrNull { it.id == id }
+        navController.navigate(Routes.detail(id))
+    }
     val gpsActive = isGpsActive(locationState.userLocation, locationState.isUsingGPS)
     val activeLocation = activeLocationOf(
         selectedLocation = selectedLocation,
@@ -174,7 +181,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             onLocationClick = {
                                 navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                             },
-                            onGearClick = { id -> navController.navigate(Routes.detail(id)) },
+                            onGearClick = { id -> openGear(id, homeUiState.gears) },
                             onSearchClick = { navController.navigate(Routes.search()) },
                             onCategoryClick = { category ->
                                 navController.navigate(Routes.search(category.name))
@@ -219,7 +226,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                                 navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                             },
                             initialCategory = entry.arguments?.getString("category"),
-                            onGearClick = { id -> navController.navigate(Routes.detail(id)) },
+                            onGearClick = { id -> openGear(id, searchUiState.gears) },
                             onBottomNav = onBottomNav
                         )
                     }
@@ -237,7 +244,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             onRentClick = { id -> navController.navigate(Routes.rent(id)) },
                             userLocation = activeLocation,
                             selectedLocation = selectedLocation,
-                            isUsingGPS = gpsActive
+                            isUsingGPS = gpsActive,
+                            previewGear = previewGear?.takeIf { it.id == gearId }
                         )
                     }
                 }
@@ -364,7 +372,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         MyGearsScreen(
                             uiState = myGearsUiState,
                             onBack = { navController.popBackStack() },
-                            onGearClick = { id -> navController.navigate(Routes.detail(id)) },
+                            onGearClick = { id -> openGear(id, myGearsUiState.gears) },
                             onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
                             onUpdateGear = myGearsViewModel::updateGear,
                             onDeleteGear = myGearsViewModel::deleteGear,

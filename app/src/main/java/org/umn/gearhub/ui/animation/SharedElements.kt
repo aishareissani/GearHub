@@ -6,7 +6,10 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import coil.request.ImageRequest
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
@@ -33,5 +36,22 @@ fun Modifier.sharedGearImage(gearId: Int): Modifier {
             sharedContentState = rememberSharedContentState(key = "gear-image-$gearId"),
             animatedVisibilityScope = animatedScope
         )
+    }
+}
+
+private const val GEAR_PHOTO_PX = 720
+
+/**
+ * Card and detail share one request size, so the detail photo is a memory-cache hit
+ * on its first frame and the shared element has pixels to morph.
+ */
+@Composable
+fun rememberGearPhotoRequest(model: Any?): ImageRequest {
+    val context = LocalContext.current
+    return remember(model) {
+        ImageRequest.Builder(context)
+            .data(model)
+            .size(GEAR_PHOTO_PX)
+            .build()
     }
 }
