@@ -1,2 +1,8 @@
 .DS_Store
 .hallmark/
+.gradle/
+.idea/
+build/
+app/
+local.properties
+*.iml
