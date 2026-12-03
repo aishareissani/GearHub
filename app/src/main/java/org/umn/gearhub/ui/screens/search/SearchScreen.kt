@@ -47,20 +47,22 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.CategoryChip
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.gearDistanceKm
 import org.umn.gearhub.util.gearDistanceLabel
 
 @Composable
 fun SearchScreen(
+    uiState: SearchUiState,
     selectedLocation: String,
     onLocationClick: () -> Unit,
     onGearClick: (Int) -> Unit,
@@ -78,11 +80,11 @@ fun SearchScreen(
 
     val selectedCategory = GearCategory.entries.firstOrNull { it.name == selectedCategoryName }
 
-    val results = remember(query, selectedCategoryName, selectedLocation, activeLocation) {
-        GearRepository.list
+    val results = remember(uiState.gears, query, selectedCategoryName, selectedLocation, activeLocation) {
+        uiState.gears
             .filter { gear ->
                 (selectedCategory == null || gear.category == selectedCategory) &&
-                        gear.name.contains(query.trim(), ignoreCase = true)
+                    gear.name.contains(query.trim(), ignoreCase = true)
             }
             .sortedBy { gearDistanceKm(activeLocation, it) }
     }
@@ -110,11 +112,18 @@ fun SearchScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text(
-                        "Pencarian",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Pencarian",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        SyncStatusChip(state = uiState.syncState)
+                    }
 
                     Row(
                         modifier = Modifier.clickable(onClick = onLocationClick),
@@ -218,7 +227,7 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    items(results, key = { it.id }) { gear ->
+                    items(results, key = { it.clientId.ifBlank { it.id.toString() } }) { gear ->
                         GearCard(
                             gear = gear,
                             onClick = { onGearClick(gear.id) },
@@ -244,6 +253,7 @@ fun SearchScreen(
 private fun SearchScreenPreview() {
     GearHubTheme {
         SearchScreen(
+            uiState = SearchUiState(syncState = SyncIndicatorState.Synced),
             selectedLocation = DummyLocations.DEFAULT,
             onLocationClick = {},
             onGearClick = {},

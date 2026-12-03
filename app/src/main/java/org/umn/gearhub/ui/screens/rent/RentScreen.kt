@@ -52,12 +52,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
-import org.umn.gearhub.data.repository.BookingRepository
-import org.umn.gearhub.data.repository.GearRepository
+import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.ui.components.AuthTextField
 import org.umn.gearhub.ui.components.GearHubHeader
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.RentValidator
 import org.umn.gearhub.util.formatDateRange
@@ -73,10 +73,11 @@ private fun LocalDate.formatInfo(): String = format(infoDateFormatter)
 
 @Composable
 fun RentScreen(
+    viewModel: RentViewModel,
     onBack: () -> Unit,
     onContinue: (Int, Long, Long) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: RentViewModel = viewModel()
+    syncState: SyncIndicatorState? = null
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -100,6 +101,7 @@ fun RentScreen(
         onReturnSelected = viewModel::onReturnSelected,
         onPhoneChange = viewModel::onPhoneChange,
         onSubmit = viewModel::onSubmit,
+        syncState = syncState,
         modifier = modifier
     )
 }
@@ -112,7 +114,8 @@ fun RentContent(
     onReturnSelected: (Long) -> Unit,
     onPhoneChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    syncState: SyncIndicatorState? = null
 ) {
     val gear = state.gear
 
@@ -140,7 +143,7 @@ fun RentContent(
             .statusBarsPadding()
             .imePadding()
     ) {
-        GearHubHeader(title = "Ajukan sewa", onBack = onBack)
+        GearHubHeader(title = "Ajukan sewa", onBack = onBack, syncState = syncState)
 
         Column(
             modifier = Modifier
@@ -292,7 +295,7 @@ fun RentContent(
             displayMillis = state.pickupMillis,
             isSelectable = { millis ->
                 millis >= state.todayMillis &&
-                        BookingRepository.isPickupSelectable(gear.id, DateUtils.toLocalDate(millis))
+                    BookingAvailability.isPickupSelectable(gear, state.bookings, DateUtils.toLocalDate(millis))
             },
             onConfirm = {
                 onPickupSelected(it)
@@ -305,7 +308,7 @@ fun RentContent(
     val pickupMillis = state.pickupMillis
     if (showReturnPicker && pickupMillis != null) {
         val pickupDate = DateUtils.toLocalDate(pickupMillis)
-        val limit = BookingRepository.returnLimit(gear.id, pickupDate)
+        val limit = BookingAvailability.returnLimit(gear, state.bookings, pickupDate)
         val info = when {
             limit == null -> ""
             limit.blockedBy != null ->
@@ -320,11 +323,12 @@ fun RentContent(
             displayMillis = state.returnMillis ?: pickupMillis,
             isSelectable = { millis ->
                 millis - pickupMillis <= RentValidator.MAX_DAYS * DateUtils.DAY_MILLIS &&
-                        BookingRepository.isReturnSelectable(
-                            gear.id,
-                            pickupDate,
-                            DateUtils.toLocalDate(millis)
-                        )
+                    BookingAvailability.isReturnSelectable(
+                        gear,
+                        state.bookings,
+                        pickupDate,
+                        DateUtils.toLocalDate(millis)
+                    )
             },
             onConfirm = {
                 onReturnSelected(it)
@@ -460,7 +464,7 @@ private fun RentContentPreview() {
     GearHubTheme {
         RentContent(
             state = RentUiState(
-                gear = GearRepository.list.first(),
+                gear = null,
                 todayMillis = today,
                 pickupMillis = today + DateUtils.DAY_MILLIS,
                 returnMillis = today + 4 * DateUtils.DAY_MILLIS,

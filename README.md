@@ -97,3 +97,26 @@ Nama kelompok: **kebetulan berempat**
 
 ## Sistem Kerja Kelompok
 Kelompok membagi tugas berdasarkan fitur dan tanggung jawab masing-masing anggota dengan mengikuti alur pengembangan aplikasi GearHub, mulai dari fondasi aplikasi dan autentikasi, tampilan beranda, pencarian dan detail gear, hingga proses penyewaan dan pembayaran. Setiap anggota bertanggung jawab atas implementasi fitur yang telah dibagi. Integrasi dilakukan dengan menyelaraskan struktur navigasi, model data, dan komponen UI agar seluruh fitur dapat berjalan sebagai satu aplikasi. Kelompok juga melakukan koordinasi dan pengecekan bersama untuk memastikan fitur terintegrasi dengan baik.
+
+## Arsitektur Offline-First & Sinkronisasi (UAS)
+
+### Single Source of Truth (Room + MVVM)
+Seluruh tampilan (`HomeScreen`, `SearchScreen`, `GearDetailScreen`, `MyGearsScreen`, `ActivityScreen`, `RentScreen`, `PaymentScreen`, `ConditionScreen`, `AddGearScreen`, dan `KTMVerificationScreen`) membaca data secara reaktif dari **Room (`GearHubDatabase`)** melalui `Flow`/`StateFlow` di ViewModel, bukan langsung dari Supabase. Dependency injection dikelola secara manual melalui `AppContainer` di `GearHubApp`.
+
+### Alur Sinkronisasi Otomatis (`WorkManager`)
+1. **Local-first write:** Setiap operasi CRUD utama — tambah/edit/hapus gear di *Gear Saya*, buat sewa baru, cek kondisi (*picked-up*), kembalikan gear, dan batalkan sewa — langsung menulis ke Room dengan `syncState = PENDING_UPSERT` atau `PENDING_DELETE` serta timestamp `updatedAtMillis` (untuk tambah gear offline, foto disalin sementara ke direktori internal aplikasi).
+2. **Penjadwalan otomatis:** `SyncManager` menjadwalkan unique work (`gearhub_offline_sync`) di `WorkManager` dengan constraint `NetworkType.CONNECTED` dan `BackoffPolicy.EXPONENTIAL` pada saat aplikasi dibuka, setelah setiap penulisan lokal, dan otomatis saat `ConnectivityObserver` (`ConnectivityManager.NetworkCallback`) mendeteksi koneksi internet kembali.
+3. **Push-then-Pull (`SyncWorker`):**
+   - **Push:** Mengunggah foto gear yang tertunda ke Supabase Storage, lalu melakukan `upsert` ke Postgrest menggunakan `onConflict = "client_id"` agar percobaan ulang tidak pernah membuat baris duplikat. Baris `PENDING_DELETE` dihapus di server lalu tombstone lokal dibersihkan.
+   - **Pull:** Mengambil data terbaru dari Supabase (`gears`, `bookings`, `rentals`) lalu menggabungkannya ke Room.
+4. **Indikator status:** Komponen `SyncStatusChip` (tampil di `HomeScreen`, `SearchScreen`, `ActivityScreen`, `ProfileScreen`, dan `GearHubHeader`) menggabungkan status jaringan dari `ConnectivityObserver` dan jumlah antrean pending dari Room (`Tersinkron`, `Tertunda (N)`, `Offline`, `Menyinkronkan...`, atau `Gagal sinkron`).
+
+### Strategi Resolusi Konflik & Deduplikasi
+- **Anti-duplikasi:** Setiap gear dan rental baru diberi UUID dari klien (`client_id uuid unique`). Server menerima `upsert` dengan `onConflict = "client_id"`.
+- **Last-Write-Wins (LWW):** Saat proses pull menemukan baris yang juga memiliki perubahan lokal tertunda (`PENDING_UPSERT`), timestamp `updated_at` yang lebih baru menjadi pemenang (jika seri, data server dipilih agar klien konvergen).
+- **Soft-delete / Tombstone:** Penghapusan baris yang sudah pernah tersinkron menandai baris lokal sebagai `deleted = true` dan `syncState = PENDING_DELETE` (disembunyikan dari query UI) hingga penghapusan di server berhasil. Baris yang dibuat dan dihapus saat offline langsung dihapus secara lokal tanpa menyentuh server.
+
+### Migrasi Database Supabase
+Jalankan file migrasi berikut secara manual di **Supabase SQL Editor** untuk mengaktifkan kolom sinkronisasi dan policy RLS update/delete:
+- `supabase/migrations/20261203000000_offline_sync.sql`
+

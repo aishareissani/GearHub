@@ -1,5 +1,7 @@
 package org.umn.gearhub.data.repository
 
+import android.content.Context
+import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
@@ -11,21 +13,36 @@ import kotlinx.serialization.json.put
 import org.umn.gearhub.data.model.User
 import org.umn.gearhub.data.remote.supabase
 
-object AuthRepository {
-    private const val NAME_KEY = "name"
+class AuthRepository(
+    context: Context,
+    private val client: SupabaseClient = supabase
+) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     suspend fun restoreSession(): User? {
-        supabase.auth.awaitInitialization()
-        return supabase.auth.currentUserOrNull()?.toUser()
+        runCatching { client.auth.awaitInitialization() }
+        val remoteUser = client.auth.currentUserOrNull()
+        if (remoteUser != null) {
+            val user = remoteUser.toUser()
+            cacheSession(remoteUser.id, user)
+            return user
+        }
+        return loadCachedUser()
     }
+
+    fun currentUserId(): String? =
+        client.auth.currentUserOrNull()?.id ?: prefs.getString(KEY_USER_ID, null)
 
     /** Returns the signed-in user, or an Indonesian error message for the login form. */
     suspend fun signIn(email: String, password: String): Result<User> = runCatching {
-        supabase.auth.signInWith(Email) {
+        client.auth.signInWith(Email) {
             this.email = email.trim()
             this.password = password
         }
-        requireNotNull(supabase.auth.currentUserOrNull()).toUser()
+        val info = requireNotNull(client.auth.currentUserOrNull())
+        val user = info.toUser()
+        cacheSession(info.id, user)
+        user
     }.recoverAuthError {
         when (it) {
             AuthErrorCode.EmailNotConfirmed -> "Cek email kamu dan konfirmasi akun dulu"
@@ -35,7 +52,7 @@ object AuthRepository {
     }
 
     suspend fun signUp(name: String, email: String, password: String): Result<Unit> = runCatching {
-        supabase.auth.signUpWith(Email) {
+        client.auth.signUpWith(Email) {
             this.email = email.trim().lowercase()
             this.password = password
             data = buildJsonObject { put(NAME_KEY, name.trim()) }
@@ -49,8 +66,42 @@ object AuthRepository {
         }
     }
 
+    suspend fun updateDisplayName(newName: String): Result<User> = runCatching {
+        val trimmed = newName.trim()
+        require(trimmed.isNotEmpty()) { "Nama tidak boleh kosong" }
+        client.auth.updateUser {
+            data = buildJsonObject { put(NAME_KEY, trimmed) }
+        }
+        val info = client.auth.currentUserOrNull()
+        val email = info?.email ?: prefs.getString(KEY_EMAIL, "").orEmpty()
+        val userId = info?.id ?: prefs.getString(KEY_USER_ID, "").orEmpty()
+        val updated = User(name = trimmed, email = email)
+        if (userId.isNotBlank()) cacheSession(userId, updated)
+        updated
+    }.recoverAuthError { null }
+
     suspend fun signOut() {
-        supabase.auth.signOut()
+        clearCachedSession()
+        runCatching { client.auth.signOut() }
+    }
+
+    private fun cacheSession(userId: String, user: User) {
+        prefs.edit()
+            .putString(KEY_USER_ID, userId)
+            .putString(KEY_NAME, user.name)
+            .putString(KEY_EMAIL, user.email)
+            .apply()
+    }
+
+    private fun loadCachedUser(): User? {
+        val id = prefs.getString(KEY_USER_ID, null) ?: return null
+        val email = prefs.getString(KEY_EMAIL, null) ?: return null
+        val name = prefs.getString(KEY_NAME, null) ?: email.substringBefore("@")
+        return if (id.isNotBlank() && email.isNotBlank()) User(name = name, email = email) else null
+    }
+
+    private fun clearCachedSession() {
+        prefs.edit().clear().apply()
     }
 
     private fun UserInfo.toUser() = User(
@@ -60,9 +111,18 @@ object AuthRepository {
 
     private fun <T> Result<T>.recoverAuthError(message: (AuthErrorCode?) -> String?): Result<T> =
         recoverCatching { error ->
+            if (error is IllegalArgumentException) throw AuthException(error.message ?: "Input tidak valid", error)
             val known = (error as? AuthRestException)?.let { message(it.errorCode) }
             throw AuthException(known ?: "Gagal terhubung ke server. Coba lagi.", error)
         }
+
+    companion object {
+        private const val NAME_KEY = "name"
+        private const val PREFS_NAME = "gearhub_auth_cache"
+        private const val KEY_USER_ID = "user_id"
+        private const val KEY_NAME = "user_name"
+        private const val KEY_EMAIL = "user_email"
+    }
 }
 
 class AuthException(message: String, cause: Throwable) : Exception(message, cause)

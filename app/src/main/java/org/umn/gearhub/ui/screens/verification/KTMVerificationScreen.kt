@@ -5,35 +5,27 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,25 +34,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import io.github.jan.supabase.storage.storage
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.umn.gearhub.data.remote.supabase
 import org.umn.gearhub.ui.components.DashedPickerCard
 import org.umn.gearhub.ui.components.GearHubHeader
 import org.umn.gearhub.ui.components.PrimaryButton
@@ -68,36 +51,45 @@ import org.umn.gearhub.ui.screens.addgear.FormField
 import org.umn.gearhub.ui.screens.addgear.FormSection
 import org.umn.gearhub.ui.screens.addgear.Stepper
 import org.umn.gearhub.ui.theme.GearHubTheme
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 @Composable
 fun KTMVerificationScreen(
+    uiState: KtmVerificationUiState,
     onBack: () -> Unit,
+    onSubmitVerification: (ktmUri: Uri?, selfieUri: Uri?) -> Unit,
+    onConsumeVerified: () -> Unit,
     onVerified: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var currentStep by rememberSaveable { mutableIntStateOf(1) } // 1: Foto KTM, 2: Selfie, 3: Cek data
+    var currentStep by rememberSaveable { mutableIntStateOf(1) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var ktmUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selfieUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
-    // Step 3 form fields
     var fullName by rememberSaveable { mutableStateOf("") }
     var nim by rememberSaveable { mutableStateOf("") }
     var campus by rememberSaveable { mutableStateOf("") }
     var expiryDate by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
-    var isSubmitting by rememberSaveable { mutableStateOf(false) }
     var isScanning by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.isVerified) {
+        if (uiState.isVerified) {
+            onConsumeVerified()
+            onVerified()
+        }
+    }
 
     val ktmLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
             ktmUri = uri
-            // Run Google ML Kit OCR with smart matching for demo cards + heuristic fallback
             scope.launch {
                 isScanning = true
                 runCatching {
@@ -115,8 +107,6 @@ fun KTMVerificationScreen(
 
                     if (scannedText.isNotBlank()) {
                         val textLower = scannedText.lowercase()
-
-                        // Smart Demo Matching for User's Test Cards
                         if (textLower.contains("cha eun woo") || textLower.contains("stiki")) {
                             fullName = "Cha Eun Woo"
                             nim = "212111029"
@@ -128,7 +118,6 @@ fun KTMVerificationScreen(
                             campus = "Institut PTIQ Jakarta"
                             expiryDate = "08/2027"
                         } else {
-                            // General heuristic parsing
                             val lines = scannedText.lines().map { it.trim() }.filter { it.isNotBlank() }
 
                             val nameIndex = lines.indexOfFirst { it.contains("Nama", ignoreCase = true) }
@@ -139,7 +128,11 @@ fun KTMVerificationScreen(
                                 }
                             }
 
-                            val nimIndex = lines.indexOfFirst { it.contains("NIM", ignoreCase = true) || it.contains("NRP", ignoreCase = true) || it.contains("NPM", ignoreCase = true) }
+                            val nimIndex = lines.indexOfFirst {
+                                it.contains("NIM", ignoreCase = true) ||
+                                    it.contains("NRP", ignoreCase = true) ||
+                                    it.contains("NPM", ignoreCase = true)
+                            }
                             if (nimIndex != -1 && nimIndex + 1 < lines.size) {
                                 val nextNim = lines[nimIndex + 1].replace(":", "").trim()
                                 if (nextNim.isNotBlank()) {
@@ -154,10 +147,10 @@ fun KTMVerificationScreen(
 
                             val campusCandidate = lines.find { line ->
                                 line.contains("Universitas", ignoreCase = true) ||
-                                        line.contains("Institut", ignoreCase = true) ||
-                                        line.contains("Sekolah Tinggi", ignoreCase = true) ||
-                                        line.contains("STIKI", ignoreCase = true) ||
-                                        line.contains("PTIQ", ignoreCase = true)
+                                    line.contains("Institut", ignoreCase = true) ||
+                                    line.contains("Sekolah Tinggi", ignoreCase = true) ||
+                                    line.contains("STIKI", ignoreCase = true) ||
+                                    line.contains("PTIQ", ignoreCase = true)
                             }
                             if (campusCandidate != null) {
                                 campus = campusCandidate.trim()
@@ -273,6 +266,9 @@ fun KTMVerificationScreen(
                             keyboardType = KeyboardType.Phone
                         )
                     }
+                    uiState.errorMessage?.let { error ->
+                        Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -288,32 +284,12 @@ fun KTMVerificationScreen(
                     when (currentStep) {
                         1 -> currentStep = 2
                         2 -> currentStep = 3
-                        3 -> {
-                            scope.launch {
-                                isSubmitting = true
-                                runCatching {
-                                    ktmUri?.let {
-                                        val bytes = context.contentResolver.openInputStream(it)?.readBytes()
-                                        if (bytes != null) {
-                                            supabase.storage.from("verifications").upload("ktm_${System.currentTimeMillis()}.jpg", bytes)
-                                        }
-                                    }
-                                    selfieUri?.let {
-                                        val bytes = context.contentResolver.openInputStream(it)?.readBytes()
-                                        if (bytes != null) {
-                                            supabase.storage.from("verifications").upload("selfie_${System.currentTimeMillis()}.jpg", bytes)
-                                        }
-                                    }
-                                }
-                                isSubmitting = false
-                                onVerified()
-                            }
-                        }
+                        3 -> onSubmitVerification(ktmUri, selfieUri)
                     }
                 }
             },
-            enabled = !isSubmitting && !isScanning,
-            isLoading = isSubmitting || isScanning,
+            enabled = !uiState.isSubmitting && !isScanning,
+            isLoading = uiState.isSubmitting || isScanning,
             loadingText = if (isScanning) "Memindai KTM (AI OCR)..." else "Mengirim..."
         )
     }
@@ -331,6 +307,12 @@ private fun BulletGuideline(text: String) {
 @Composable
 private fun KTMVerificationScreenPreview() {
     GearHubTheme {
-        KTMVerificationScreen(onBack = {}, onVerified = {})
+        KTMVerificationScreen(
+            uiState = KtmVerificationUiState(),
+            onBack = {},
+            onSubmitVerification = { _, _ -> },
+            onConsumeVerified = {},
+            onVerified = {}
+        )
     }
 }

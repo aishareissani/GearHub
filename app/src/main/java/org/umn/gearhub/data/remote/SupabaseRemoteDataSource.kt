@@ -1,0 +1,83 @@
+package org.umn.gearhub.data.remote
+
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
+import io.github.jan.supabase.storage.storage
+
+/**
+ * Remote data source wrapping Supabase Postgrest (full CRUD) and Storage.
+ * Network and server errors propagate explicitly to callers; nothing is silently swallowed.
+ */
+class SupabaseRemoteDataSource(
+    private val client: SupabaseClient = supabase
+) {
+    suspend fun fetchGears(): List<GearRow> =
+        client.from("gears")
+            .select { order("id", Order.ASCENDING) }
+            .decodeList()
+
+    /** Idempotent upsert keyed on client_id to prevent duplicates across repeated sync retries. */
+    suspend fun upsertGear(row: GearRow): GearRow =
+        client.from("gears")
+            .upsert(row) {
+                onConflict = "client_id"
+                select()
+            }
+            .decodeSingle()
+
+    suspend fun updateGear(clientId: String, row: GearRow): GearRow =
+        client.from("gears")
+            .update(row) {
+                filter { eq("client_id", clientId) }
+                select()
+            }
+            .decodeSingle()
+
+    suspend fun deleteGear(clientId: String) {
+        client.from("gears").delete {
+            filter { eq("client_id", clientId) }
+        }
+    }
+
+    suspend fun fetchBookings(): List<BookingRow> =
+        client.from("bookings")
+            .select()
+            .decodeList()
+
+    suspend fun fetchRentals(userId: String): List<RentalRow> =
+        client.from("rentals")
+            .select {
+                filter { eq("user_id", userId) }
+                order("pickup_date", Order.DESCENDING)
+            }
+            .decodeList()
+
+    /** Idempotent upsert keyed on client_id to prevent duplicate rentals across retries. */
+    suspend fun upsertRental(row: RentalRow): RentalRow =
+        client.from("rentals")
+            .upsert(row) {
+                onConflict = "client_id"
+                select()
+            }
+            .decodeSingle()
+
+    suspend fun updateRental(clientId: String, row: RentalRow): RentalRow =
+        client.from("rentals")
+            .update(row) {
+                filter { eq("client_id", clientId) }
+                select()
+            }
+            .decodeSingle()
+
+    suspend fun deleteRental(clientId: String) {
+        client.from("rentals").delete {
+            filter { eq("client_id", clientId) }
+        }
+    }
+
+    suspend fun uploadImage(bucket: String, fileName: String, bytes: ByteArray): String {
+        client.storage.from(bucket).upload(fileName, bytes)
+        return client.storage.from(bucket).publicUrl(fileName)
+    }
+}

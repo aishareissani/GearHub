@@ -27,8 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.dummy.DummyPayments
+import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.PriceCalculator
@@ -36,7 +36,7 @@ import org.umn.gearhub.util.formatRupiah
 
 @Composable
 fun SuccessScreen(
-    gearId: Int,
+    gear: Gear?,
     pickupMillis: Long,
     returnMillis: Long,
     methodId: Int,
@@ -45,7 +45,6 @@ fun SuccessScreen(
 ) {
     BackHandler(onBack = onHome)
 
-    val gear = GearRepository.getById(gearId)
     val method = DummyPayments.getById(methodId)
     val total = gear?.let { PriceCalculator.total(it.pricePerDay, pickupMillis, returnMillis) } ?: 0
     val days = PriceCalculator.durationDays(pickupMillis, returnMillis)
@@ -137,7 +136,7 @@ private fun SuccessScreenPreview() {
     val today = DateUtils.todayUtcMillis()
     GearHubTheme {
         SuccessScreen(
-            gearId = 1,
+            gear = null,
             pickupMillis = today + DateUtils.DAY_MILLIS,
             returnMillis = today + 4 * DateUtils.DAY_MILLIS,
             methodId = 2,

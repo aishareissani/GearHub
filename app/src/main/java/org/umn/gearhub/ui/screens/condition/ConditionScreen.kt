@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,27 +46,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import io.github.jan.supabase.storage.storage
-import kotlinx.coroutines.launch
-import org.umn.gearhub.data.remote.supabase
-import org.umn.gearhub.data.repository.GearRepository
-import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
@@ -75,30 +65,25 @@ import org.umn.gearhub.ui.theme.GearHubTheme
 @Composable
 fun ConditionScreen(
     rentalId: Int,
+    uiState: ConditionUiState,
     onBack: () -> Unit,
+    onConfirmCondition: (List<Uri>) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    val rental = remember(rentalId) { RentalRepository.list.find { it.id == rentalId } }
-    val gear = remember(rental?.gearId) { rental?.gearId?.let { GearRepository.getById(it) } }
-    val includedItems = gear?.included ?: emptyList()
+    val includedItems = uiState.gear?.included ?: emptyList()
 
     var imageUriStrings by rememberSaveable(rentalId) { mutableStateOf(emptyList<String>()) }
     val imageUris = imageUriStrings.map { Uri.parse(it) }
 
-    var checkedMap by rememberSaveable(rentalId) {
+    var checkedMap by rememberSaveable(rentalId, includedItems) {
         mutableStateOf(includedItems.associateWith { true })
     }
     var conditionGood by rememberSaveable { mutableStateOf(true) }
     var notes by rememberSaveable { mutableStateOf("") }
-    var isUploading by rememberSaveable { mutableStateOf(false) }
-    var isSuccess by rememberSaveable { mutableStateOf(false) }
 
     val canConfirm = imageUris.isNotEmpty() &&
-            (includedItems.isEmpty() || checkedMap.values.any { it })
+        (includedItems.isEmpty() || checkedMap.values.any { it })
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -106,7 +91,7 @@ fun ConditionScreen(
         imageUriStrings = (imageUriStrings + uris.map { it.toString() }).distinct().take(5)
     }
 
-    if (isSuccess) {
+    if (uiState.isSuccess) {
         Scaffold(
             modifier = modifier,
             containerColor = MaterialTheme.colorScheme.surface
@@ -147,6 +132,15 @@ fun ConditionScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+                uiState.uploadWarning?.let { warning ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        warning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        textAlign = TextAlign.Center
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Semua transaksi ini simulasi.",
@@ -182,30 +176,23 @@ fun ConditionScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
-                PrimaryButton(
-                    text = "Konfirmasi kondisi",
-                    onClick = {
-                        scope.launch {
-                            isUploading = true
-                            runCatching {
-                                imageUris.forEachIndexed { index, uri ->
-                                    val inputStream = context.contentResolver.openInputStream(uri)
-                                    val bytes = inputStream?.readBytes()
-                                    if (bytes != null) {
-                                        val fileName = "condition_${rentalId}_${index}_${System.currentTimeMillis()}.jpg"
-                                        supabase.storage.from("conditions").upload(fileName, bytes)
-                                    }
-                                }
-                            }
-                            RentalRepository.markAsPickedUp(rentalId)
-                            isUploading = false
-                            isSuccess = true
-                        }
-                    },
-                    enabled = canConfirm,
-                    isLoading = isUploading,
-                    loadingText = ""
-                )
+                Column {
+                    uiState.errorMessage?.let { error ->
+                        Text(
+                            error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
+                    }
+                    PrimaryButton(
+                        text = "Konfirmasi kondisi",
+                        onClick = { onConfirmCondition(imageUris) },
+                        enabled = canConfirm,
+                        isLoading = uiState.isUploading,
+                        loadingText = ""
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -450,6 +437,12 @@ private fun RadioMark(selected: Boolean) {
 @Composable
 private fun ConditionScreenPreview() {
     GearHubTheme {
-        ConditionScreen(rentalId = 1, onBack = {}, onConfirm = {})
+        ConditionScreen(
+            rentalId = 1,
+            uiState = ConditionUiState(),
+            onBack = {},
+            onConfirmCondition = {},
+            onConfirm = {}
+        )
     }
 }

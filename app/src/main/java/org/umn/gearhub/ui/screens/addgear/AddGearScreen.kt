@@ -30,45 +30,62 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import io.github.jan.supabase.storage.storage
-import kotlinx.coroutines.launch
-import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
-import org.umn.gearhub.data.remote.supabase
-import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.AddGearValidator
 import java.time.LocalDate
 
 @Composable
 fun AddGearScreen(
+    uiState: AddGearUiState,
     ownerName: String,
     isVerified: Boolean,
     onUnverifiedClick: () -> Unit,
     onBack: () -> Unit,
+    onPublish: (
+        name: String,
+        category: GearCategory,
+        pricePerDay: Int,
+        ownerName: String,
+        location: String,
+        summary: String,
+        specs: List<String>,
+        included: List<String>,
+        availableFrom: LocalDate,
+        availableUntil: LocalDate,
+        imageUris: List<Uri>
+    ) -> Unit,
+    onConsumePublished: () -> Unit,
     onPublished: (gearId: Int) -> Unit,
     modifier: Modifier = Modifier,
     onHome: () -> Unit = onBack
 ) {
+    LaunchedEffect(uiState.publishedGearId) {
+        val gearId = uiState.publishedGearId
+        if (gearId != null) {
+            onConsumePublished()
+            onPublished(gearId)
+        }
+    }
+
     if (!isVerified) {
         UnverifiedContent(
             onVerifyClick = onUnverifiedClick,
@@ -77,9 +94,10 @@ fun AddGearScreen(
         )
     } else {
         AddGearWizard(
+            uiState = uiState,
             ownerName = ownerName,
             onBack = onBack,
-            onPublished = onPublished,
+            onPublish = onPublish,
             modifier = modifier
         )
     }
@@ -149,12 +167,24 @@ private fun UnverifiedContent(
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun AddGearWizard(
+    uiState: AddGearUiState,
     ownerName: String,
     onBack: () -> Unit,
-    onPublished: (gearId: Int) -> Unit,
+    onPublish: (
+        name: String,
+        category: GearCategory,
+        pricePerDay: Int,
+        ownerName: String,
+        location: String,
+        summary: String,
+        specs: List<String>,
+        included: List<String>,
+        availableFrom: LocalDate,
+        availableUntil: LocalDate,
+        imageUris: List<Uri>
+    ) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     var step by rememberSaveable { mutableIntStateOf(1) }
     var attempted by rememberSaveable { mutableStateOf(false) }
 
@@ -179,10 +209,6 @@ private fun AddGearWizard(
     var datePickerTarget by rememberSaveable { mutableIntStateOf(0) }
     var showLocationSheet by rememberSaveable { mutableStateOf(false) }
     var summaryExpanded by rememberSaveable { mutableStateOf(false) }
-
-    var isPublishing by rememberSaveable { mutableStateOf(false) }
-    var publishError by rememberSaveable { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
 
     val imageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -299,7 +325,7 @@ private fun AddGearWizard(
                     )
                 }
 
-                publishError?.let {
+                uiState.publishError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -315,50 +341,23 @@ private fun AddGearWizard(
                             attempted = true
                         }
                     } else {
-                        isPublishing = true
-                        publishError = null
-                        scope.launch {
-                            runCatching {
-                                val uploadedUrls = mutableListOf<String>()
-                                for (uri in imageUris) {
-                                    val bytes = context.contentResolver.openInputStream(uri)?.readBytes()
-                                    if (bytes != null) {
-                                        val fileName = "gear_${System.currentTimeMillis()}_${uploadedUrls.size}.jpg"
-                                        supabase.storage.from("gears").upload(fileName, bytes)
-                                        val url = supabase.storage.from("gears").publicUrl(fileName)
-                                        uploadedUrls.add(url)
-                                    }
-                                }
-
-                                val validCategory = category ?: GearCategory.KAMERA
-                                val gear = Gear(
-                                    id = 0,
-                                    name = name.trim(),
-                                    category = validCategory,
-                                    pricePerDay = price.toInt(),
-                                    rating = 0.0,
-                                    reviewCount = 0,
-                                    distanceKm = 0.5,
-                                    ownerName = ownerName,
-                                    location = location.orEmpty(),
-                                    description = listOf(summary.trim()),
-                                    specs = specs.filter { it.name.isNotBlank() }.map { "${it.name}: ${it.desc}" },
-                                    included = accessories.filter { it.isNotBlank() },
-                                    availableFrom = LocalDate.ofEpochDay(startDay ?: today),
-                                    availableUntil = LocalDate.ofEpochDay(endDay ?: today),
-                                    images = uploadedUrls
-                                )
-                                GearRepository.add(gear)
-                            }.onSuccess {
-                                onPublished(it.id)
-                            }.onFailure {
-                                publishError = "Gagal mengupload foto atau menerbitkan gear."
-                            }
-                            isPublishing = false
-                        }
+                        val validCategory = category ?: GearCategory.KAMERA
+                        onPublish(
+                            name.trim(),
+                            validCategory,
+                            price.toInt(),
+                            ownerName,
+                            location.orEmpty(),
+                            summary.trim(),
+                            specs.filter { it.name.isNotBlank() }.map { "${it.name}: ${it.desc}" },
+                            accessories.filter { it.isNotBlank() },
+                            LocalDate.ofEpochDay(startDay ?: today),
+                            LocalDate.ofEpochDay(endDay ?: today),
+                            imageUris.toList()
+                        )
                     }
                 },
-                enabled = !isPublishing,
+                enabled = !uiState.isPublishing,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -372,7 +371,7 @@ private fun AddGearWizard(
                     disabledContentColor = MaterialTheme.colorScheme.onSecondary
                 )
             ) {
-                if (isPublishing) {
+                if (uiState.isPublishing) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onSecondary, strokeWidth = 2.dp)
                         Text("Menyimpan...")
@@ -416,10 +415,13 @@ private fun AddGearWizard(
 private fun AddGearScreenPreview() {
     GearHubTheme {
         AddGearScreen(
+            uiState = AddGearUiState(),
             ownerName = "Jane Doe",
             isVerified = true,
             onUnverifiedClick = {},
             onBack = {},
+            onPublish = { _, _, _, _, _, _, _, _, _, _, _ -> },
+            onConsumePublished = {},
             onPublished = {}
         )
     }
