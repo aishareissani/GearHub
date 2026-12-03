@@ -22,7 +22,8 @@ data class ActivityUiState(
     val gearsById: Map<Int, Gear> = emptyMap(),
     val syncState: SyncIndicatorState = SyncIndicatorState.Offline,
     val feedbackMessage: String? = null,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val isLoading: Boolean = false
 ) {
     fun totalFor(rental: Rental): Int {
         val price = gearsById[rental.gearId]?.pricePerDay ?: 0
@@ -57,7 +58,7 @@ class ActivityViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ActivityUiState(syncState = syncScheduler.syncIndicatorState.value)
+        initialValue = ActivityUiState(syncState = syncScheduler.syncIndicatorState.value, isLoading = true)
     )
 
     fun cancelRental(rentalId: Int) {

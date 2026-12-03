@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -68,7 +69,10 @@ import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
+import org.umn.gearhub.ui.components.EmptyStateView
+import org.umn.gearhub.ui.components.RentalCardSkeleton
 import org.umn.gearhub.ui.components.SyncStatusChip
+import org.umn.gearhub.ui.components.isStillLoading
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.BadgeTone
@@ -272,14 +276,21 @@ fun ActivityScreen(
                     )
                 }
             }
-            if (rentals.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        emptyMessage(tab),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            if (uiState.rentals.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    repeat(SKELETON_RENTAL_COUNT) { RentalCardSkeleton() }
                 }
+            } else if (rentals.isEmpty()) {
+                EmptyStateView(
+                    title = emptyMessage(tab),
+                    subtitle = "Sewa gear yang kamu butuhkan dan pantau statusnya di sini.",
+                    icon = Icons.AutoMirrored.Outlined.EventNote,
+                    actionLabel = "Cari gear",
+                    onAction = { onBottomNav(Routes.SEARCH) }
+                )
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
@@ -345,6 +356,8 @@ fun ActivityScreen(
         )
     }
 }
+
+private const val SKELETON_RENTAL_COUNT = 3
 
 private fun emptyMessage(tab: ActivityTab) = when (tab) {
     ActivityTab.SEMUA -> "Belum ada aktivitas sewa"

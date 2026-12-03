@@ -13,7 +13,8 @@ import org.umn.gearhub.data.sync.SyncScheduler
 
 data class SearchUiState(
     val gears: List<Gear> = emptyList(),
-    val syncState: SyncIndicatorState = SyncIndicatorState.Offline
+    val syncState: SyncIndicatorState = SyncIndicatorState.Offline,
+    val isLoading: Boolean = false
 )
 
 class SearchViewModel(
@@ -28,6 +29,6 @@ class SearchViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SearchUiState(syncState = syncScheduler.syncIndicatorState.value)
+        initialValue = SearchUiState(syncState = syncScheduler.syncIndicatorState.value, isLoading = true)
     )
 }

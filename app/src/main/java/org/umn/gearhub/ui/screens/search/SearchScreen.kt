@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -54,7 +55,11 @@ import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.CategoryChip
+import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.GearCardSkeleton
+import org.umn.gearhub.ui.components.SKELETON_CARD_COUNT
+import org.umn.gearhub.ui.components.isStillLoading
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.gearDistanceKm
@@ -207,18 +212,29 @@ fun SearchScreen(
                 }
             }
 
-            if (results.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Gear tidak ditemukan", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Coba kata kunci atau kategori lain",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+            if (uiState.gears.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    userScrollEnabled = false
+                ) {
+                    items(SKELETON_CARD_COUNT) { GearCardSkeleton() }
                 }
+            } else if (results.isEmpty()) {
+                val hasFilter = query.isNotBlank() || selectedCategory != null
+                EmptyStateView(
+                    title = "Gear tidak ditemukan",
+                    subtitle = "Coba kata kunci atau kategori lain",
+                    icon = Icons.Default.SearchOff,
+                    actionLabel = if (hasFilter) "Hapus filter" else null,
+                    onAction = {
+                        query = ""
+                        selectedCategoryName = null
+                    }
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
