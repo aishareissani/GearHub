@@ -187,7 +187,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
         }
         composable(Routes.SEARCH_PATTERN, categoryArg) { entry ->
             val searchViewModel = gearHubViewModel { c ->
-                SearchViewModel(c.gearRepository, c.syncManager)
+                SearchViewModel(c.gearRepository, c.bookingRepository, c.syncManager)
             }
             val searchUiState by searchViewModel.uiState.collectAsState()
             SearchScreen(
