@@ -16,24 +16,38 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 
 val LocalNavAnimatedScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
-/** Exposes a nav destination's animation scope to shared elements inside it. */
+val LocalSharedOrigin = compositionLocalOf<String?> { null }
+
+/** Exposes a nav destination's animation scope and origin tag to shared elements inside it. */
 @Composable
-fun ProvideNavAnimatedScope(scope: AnimatedVisibilityScope, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalNavAnimatedScope provides scope, content = content)
+fun ProvideNavAnimatedScope(
+    scope: AnimatedVisibilityScope,
+    origin: String? = null,
+    content: @Composable () -> Unit
+) {
+    CompositionLocalProvider(
+        LocalNavAnimatedScope provides scope,
+        LocalSharedOrigin provides origin,
+        content = content
+    )
 }
 
+internal fun sharedGearImageKey(gearId: Int, origin: String): String =
+    "gear-image-$origin-$gearId"
+
 /**
- * Morphs a gear's main photo between screens that tag the same [gearId].
- * Does nothing outside a SharedTransitionLayout, so previews and tests still render.
+ * Morphs a gear's main photo between screens that share the same [origin] and [gearId].
+ * Scoped by [LocalSharedOrigin] so sibling tabs (Home vs Search) never morph into each other.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun Modifier.sharedGearImage(gearId: Int): Modifier {
     val sharedScope = LocalSharedTransitionScope.current ?: return this
     val animatedScope = LocalNavAnimatedScope.current ?: return this
+    val origin = LocalSharedOrigin.current ?: return this
     return with(sharedScope) {
         this@sharedGearImage.sharedElement(
-            sharedContentState = rememberSharedContentState(key = "gear-image-$gearId"),
+            sharedContentState = rememberSharedContentState(key = sharedGearImageKey(gearId, origin)),
             animatedVisibilityScope = animatedScope
         )
     }

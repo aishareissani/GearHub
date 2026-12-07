@@ -8,10 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -68,7 +68,6 @@ import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
-import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.RentalCardSkeleton
 import org.umn.gearhub.ui.components.SyncStatusChip
@@ -107,7 +106,6 @@ fun ActivityScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .navigationBarsPadding()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -202,14 +200,8 @@ fun ActivityScreen(
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        bottomBar = {
-            BottomNavBar(
-                currentRoute = Routes.ACTIVITY,
-                onNavigate = onBottomNav,
-                isVerified = isVerified
-            )
-        }
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Column(
             Modifier

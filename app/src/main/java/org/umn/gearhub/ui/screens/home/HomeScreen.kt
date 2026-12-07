@@ -38,7 +38,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +64,6 @@ import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.User
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
-import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
 import org.umn.gearhub.ui.components.GearCardSkeleton
@@ -92,8 +90,7 @@ fun HomeScreen(
     currentUser: User? = null,
     activeLocation: GPSLocation? = null,
     isUsingGPS: Boolean = false,
-    isVerified: Boolean = true,
-    onUnverifiedClick: () -> Unit = {}
+    isVerified: Boolean = true
 ) {
     val nearby = remember(uiState.gears, selectedLocation, activeLocation) {
         uiState.gears
@@ -114,24 +111,12 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier,
-        bottomBar = {
-            BottomNavBar(
-                currentRoute = Routes.HOME,
-                onNavigate = onBottomNav,
-                isVerified = isVerified,
-                onUnverifiedClick = onUnverifiedClick
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .background(MaterialTheme.colorScheme.primary)
-                .verticalScroll(rememberScrollState())
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.primary)
+            .verticalScroll(rememberScrollState())
+    ) {
             Box(Modifier.fillMaxWidth()) {
                 val yellow = MaterialTheme.colorScheme.secondary
                 Canvas(Modifier.matchParentSize().clipToBounds()) {
@@ -377,7 +362,6 @@ fun HomeScreen(
                 }
             }
         }
-    }
 
     if (showNotifications) {
         val gearMap = remember(uiState.gears) { uiState.gears.associateBy { it.id } }

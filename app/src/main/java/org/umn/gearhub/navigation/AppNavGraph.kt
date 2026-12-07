@@ -3,8 +3,11 @@ package org.umn.gearhub.navigation
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -20,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.umn.gearhub.data.dummy.DummyLocations
@@ -27,6 +31,7 @@ import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
 import org.umn.gearhub.ui.animation.LocalSharedTransitionScope
 import org.umn.gearhub.ui.animation.ProvideNavAnimatedScope
+import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.di.gearHubViewModel
 import org.umn.gearhub.ui.screens.activity.ActivityScreen
 import org.umn.gearhub.ui.screens.activity.ActivityViewModel
@@ -85,8 +90,10 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     val locationState by locationViewModel.uiState.collectAsState()
     var selectedLocation by rememberSaveable { mutableStateOf(DummyLocations.DEFAULT) }
     var previewGear by remember { mutableStateOf<Gear?>(null) }
-    val openGear: (Int, List<Gear>) -> Unit = { id, gears ->
+    var sharedOrigin by rememberSaveable { mutableStateOf<String?>(null) }
+    val openGear: (Int, List<Gear>, String) -> Unit = { id, gears, origin ->
         previewGear = gears.firstOrNull { it.id == id }
+        sharedOrigin = origin
         navController.navigate(Routes.detail(id))
     }
     val gpsActive = isGpsActive(locationState.userLocation, locationState.isUsingGPS)
@@ -111,16 +118,22 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     )
 
     val onBottomNav: (String) -> Unit = { route ->
-        when (route) {
-            Routes.HOME -> navController.navigate(Routes.HOME) {
-                popUpTo(Routes.HOME) { inclusive = false }
-                launchSingleTop = true
-            }
-            Routes.SEARCH -> navController.navigate(Routes.search()) { launchSingleTop = true }
-            Routes.ADD_GEAR -> navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true }
-            Routes.ACTIVITY, Routes.PROFILE -> navController.navigate(route) {
-                popUpTo(Routes.HOME) { inclusive = false }
-                launchSingleTop = true
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        if (!isSameBottomNavDestination(currentRoute, route)) {
+            when (route) {
+                Routes.HOME -> navController.navigate(Routes.HOME) {
+                    popUpTo(Routes.HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
+                Routes.SEARCH -> navController.navigate(Routes.search()) {
+                    popUpTo(Routes.HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
+                Routes.ADD_GEAR -> navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true }
+                Routes.ACTIVITY, Routes.PROFILE -> navController.navigate(route) {
+                    popUpTo(Routes.HOME) { inclusive = false }
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -133,17 +146,37 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     }
 
     val startDestination = if (currentUser != null) Routes.HOME else Routes.LOGIN
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val bottomNavRoute = bottomNavRouteFor(navBackStackEntry?.destination?.route)
 
-    SharedTransitionLayout(modifier) {
-        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
-            NavHost(
-                navController,
-                startDestination = startDestination,
-                enterTransition = gearHubEnter,
-                exitTransition = gearHubExit,
-                popEnterTransition = gearHubPopEnter,
-                popExitTransition = gearHubPopExit
-            ) {
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (bottomNavRoute != null) {
+                BottomNavBar(
+                    currentRoute = bottomNavRoute,
+                    onNavigate = onBottomNav,
+                    isVerified = isVerified,
+                    onUnverifiedClick = unverifiedHandler
+                )
+            }
+        }
+    ) { innerPadding ->
+        SharedTransitionLayout(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
+            CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                NavHost(
+                    navController,
+                    startDestination = startDestination,
+                    enterTransition = gearHubEnter,
+                    exitTransition = gearHubExit,
+                    popEnterTransition = gearHubPopEnter,
+                    popExitTransition = gearHubPopExit
+                ) {
                 composable(Routes.LOGIN) {
                     LoginScreen(
                         onSignIn = { email, password -> authViewModel.signIn(email, password) },
@@ -169,7 +202,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         HomeViewModel(c.gearRepository, c.rentalRepository, c.syncManager)
                     }
                     val homeUiState by homeViewModel.uiState.collectAsState()
-                    ProvideNavAnimatedScope(this) {
+                    ProvideNavAnimatedScope(this, origin = Routes.HOME) {
                         HomeScreen(
                             uiState = homeUiState,
                             currentUser = currentUser,
@@ -177,11 +210,10 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             activeLocation = activeLocation,
                             isUsingGPS = gpsActive,
                             isVerified = isVerified,
-                            onUnverifiedClick = unverifiedHandler,
                             onLocationClick = {
                                 navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                             },
-                            onGearClick = { id -> openGear(id, homeUiState.gears) },
+                            onGearClick = { id -> openGear(id, homeUiState.gears, Routes.HOME) },
                             onSearchClick = { navController.navigate(Routes.search()) },
                             onCategoryClick = { category ->
                                 navController.navigate(Routes.search(category.name))
@@ -214,20 +246,17 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         SearchViewModel(c.gearRepository, c.bookingRepository, c.syncManager)
                     }
                     val searchUiState by searchViewModel.uiState.collectAsState()
-                    ProvideNavAnimatedScope(this) {
+                    ProvideNavAnimatedScope(this, origin = Routes.SEARCH) {
                         SearchScreen(
                             uiState = searchUiState,
                             selectedLocation = selectedLocation,
                             activeLocation = activeLocation,
                             isUsingGPS = gpsActive,
-                            isVerified = isVerified,
-                            onUnverifiedClick = unverifiedHandler,
                             onLocationClick = {
                                 navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                             },
                             initialCategory = entry.arguments?.getString("category"),
-                            onGearClick = { id -> openGear(id, searchUiState.gears) },
-                            onBottomNav = onBottomNav
+                            onGearClick = { id -> openGear(id, searchUiState.gears, Routes.SEARCH) }
                         )
                     }
                 }
@@ -237,7 +266,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
                     }
                     val detailUiState by detailViewModel.uiState.collectAsState()
-                    ProvideNavAnimatedScope(this) {
+                    ProvideNavAnimatedScope(this, origin = sharedOrigin) {
                         GearDetailScreen(
                             uiState = detailUiState,
                             onBack = { navController.popBackStack() },
@@ -294,7 +323,11 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     val activityUiState by activityViewModel.uiState.collectAsState()
                     ActivityScreen(
                         uiState = activityUiState,
-                        onRentalClick = { id -> navController.navigate(Routes.detail(id)) },
+                        onRentalClick = { id ->
+                            previewGear = null
+                            sharedOrigin = null
+                            navController.navigate(Routes.detail(id))
+                        },
                         onConditionClick = { rentalId -> navController.navigate(Routes.condition(rentalId)) },
                         onCancelRental = activityViewModel::cancelRental,
                         onReturnRental = activityViewModel::markAsReturned,
@@ -358,8 +391,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             navController.navigate(Routes.LOGIN) {
                                 popUpTo(0) { inclusive = true }
                             }
-                        },
-                        onBottomNav = onBottomNav
+                        }
                     )
                 }
                 composable(Routes.MY_GEARS) {
@@ -368,11 +400,11 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         MyGearsViewModel(currentUserId, ownerName, c.gearRepository, c.syncManager)
                     }
                     val myGearsUiState by myGearsViewModel.uiState.collectAsState()
-                    ProvideNavAnimatedScope(this) {
+                    ProvideNavAnimatedScope(this, origin = Routes.MY_GEARS) {
                         MyGearsScreen(
                             uiState = myGearsUiState,
                             onBack = { navController.popBackStack() },
-                            onGearClick = { id -> openGear(id, myGearsUiState.gears) },
+                            onGearClick = { id -> openGear(id, myGearsUiState.gears, Routes.MY_GEARS) },
                             onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
                             onUpdateGear = myGearsViewModel::updateGear,
                             onDeleteGear = myGearsViewModel::deleteGear,
@@ -395,6 +427,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         onPublish = addGearViewModel::publishGear,
                         onConsumePublished = addGearViewModel::consumePublished,
                         onPublished = { id ->
+                            previewGear = null
+                            sharedOrigin = null
                             navController.navigate(Routes.detail(id)) {
                                 popUpTo(Routes.ADD_GEAR) { inclusive = true }
                             }
@@ -420,6 +454,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             }
                         }
                     )
+                }
                 }
             }
         }

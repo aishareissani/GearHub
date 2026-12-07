@@ -81,7 +81,7 @@ fun BottomNavBar(
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
-                            onClick = { onNavigate(item.route) }
+                            onClick = { if (!selected) onNavigate(item.route) }
                         )
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

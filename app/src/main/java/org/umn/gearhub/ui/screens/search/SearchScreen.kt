@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,8 +63,6 @@ import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.sync.SyncIndicatorState
-import org.umn.gearhub.navigation.Routes
-import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.CategoryChip
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
@@ -89,13 +86,10 @@ fun SearchScreen(
     selectedLocation: String,
     onLocationClick: () -> Unit,
     onGearClick: (Int) -> Unit,
-    onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier,
     initialCategory: String? = null,
     activeLocation: GPSLocation? = null,
-    isUsingGPS: Boolean = false,
-    isVerified: Boolean = true,
-    onUnverifiedClick: () -> Unit = {}
+    isUsingGPS: Boolean = false
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -176,24 +170,12 @@ fun SearchScreen(
         )
     }
 
-    Scaffold(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surface,
-        bottomBar = {
-            BottomNavBar(
-                currentRoute = Routes.SEARCH,
-                onNavigate = onBottomNav,
-                isVerified = isVerified,
-                onUnverifiedClick = onUnverifiedClick
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .statusBarsPadding()
-        ) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .statusBarsPadding()
+    ) {
             Column(
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -387,7 +369,6 @@ fun SearchScreen(
                 }
             }
         }
-    }
 
     if (showFilterSheet) {
         SearchFilterSheet(
@@ -591,8 +572,7 @@ private fun SearchScreenPreview() {
             uiState = SearchUiState(syncState = SyncIndicatorState.Synced),
             selectedLocation = DummyLocations.DEFAULT,
             onLocationClick = {},
-            onGearClick = {},
-            onBottomNav = {}
+            onGearClick = {}
         )
     }
 }

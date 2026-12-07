@@ -37,7 +37,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,8 +61,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.umn.gearhub.data.model.User
 import org.umn.gearhub.data.sync.SyncIndicatorState
-import org.umn.gearhub.navigation.Routes
-import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.initialsOf
@@ -90,7 +87,6 @@ fun ProfileScreen(
     onMyGears: () -> Unit,
     onActivity: () -> Unit,
     onLogout: () -> Unit,
-    onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -103,18 +99,15 @@ fun ProfileScreen(
     val name = currentUser?.name ?: "Pengguna GearHub"
 
     if (showVerificationPrompt) {
-        Scaffold(
-            modifier = modifier,
-            containerColor = MaterialTheme.colorScheme.surface
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
                 Icon(
                     Icons.Outlined.Shield,
                     contentDescription = null,
@@ -165,30 +158,16 @@ fun ProfileScreen(
                     )
                 }
             }
-        }
         return
     }
 
-    Scaffold(
-        modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            BottomNavBar(
-                currentRoute = Routes.PROFILE,
-                onNavigate = onBottomNav,
-                isVerified = isVerified,
-                onUnverifiedClick = { showVerificationPrompt = true }
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-        ) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+    ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,7 +283,6 @@ fun ProfileScreen(
             }
             Spacer(Modifier.height(24.dp))
         }
-    }
 
     if (showEditProfile) {
         var nameInput by rememberSaveable(name) { mutableStateOf(name) }
@@ -589,7 +567,7 @@ private fun ProfileScreenUnverifiedPreview() {
             syncState = SyncIndicatorState.Synced,
             onUpdateDisplayName = { Result.success(User(it, "jane.doe@student.umn.ac.id")) },
             onStartVerification = {},
-            onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}, onBottomNav = {}
+            onAddGear = {}, onMyGears = {}, onActivity = {}, onLogout = {}
         )
     }
 }
