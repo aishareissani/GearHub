@@ -16,7 +16,8 @@ import org.umn.gearhub.data.sync.SyncScheduler
 data class HomeUiState(
     val gears: List<Gear> = emptyList(),
     val rentals: List<Rental> = emptyList(),
-    val syncState: SyncIndicatorState = SyncIndicatorState.Offline
+    val syncState: SyncIndicatorState = SyncIndicatorState.Offline,
+    val isLoading: Boolean = false
 )
 
 class HomeViewModel(
@@ -37,7 +38,7 @@ class HomeViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = HomeUiState(syncState = syncScheduler.syncIndicatorState.value)
+        initialValue = HomeUiState(syncState = syncScheduler.syncIndicatorState.value, isLoading = true)
     )
 
     fun triggerSync() {

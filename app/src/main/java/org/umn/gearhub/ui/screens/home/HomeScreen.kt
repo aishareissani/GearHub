@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,8 +66,12 @@ import org.umn.gearhub.data.model.User
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.BottomNavBar
+import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.GearCardSkeleton
+import org.umn.gearhub.ui.components.SKELETON_CARD_COUNT
 import org.umn.gearhub.ui.components.SyncStatusChip
+import org.umn.gearhub.ui.components.isStillLoading
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.formatDateRange
@@ -324,15 +330,28 @@ fun HomeScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader("Terdekat untukmu", onArrowClick = onSearchClick)
-                    if (nearby.isEmpty()) {
-                        Text(
-                            text = if (uiState.syncState == SyncIndicatorState.Offline) {
-                                "Belum ada data gear tersimpan lokal. Hubungkan internet untuk sinkronisasi."
+                    if (nearby.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            userScrollEnabled = false
+                        ) {
+                            items(SKELETON_CARD_COUNT) {
+                                GearCardSkeleton(Modifier.width(168.dp))
+                            }
+                        }
+                    } else if (nearby.isEmpty()) {
+                        val offline = uiState.syncState == SyncIndicatorState.Offline
+                        EmptyStateView(
+                            title = if (offline) "Belum ada gear tersimpan" else "Belum ada gear di sekitarmu",
+                            subtitle = if (offline) {
+                                "Hubungkan internet untuk sinkronisasi daftar gear."
                             } else {
-                                "Memuat daftar gear..."
+                                "Coba cari gear di semua lokasi."
                             },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            icon = if (offline) Icons.Outlined.CloudOff else Icons.Outlined.TravelExplore,
+                            actionLabel = if (offline) null else "Cari gear",
+                            onAction = onSearchClick,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     } else {

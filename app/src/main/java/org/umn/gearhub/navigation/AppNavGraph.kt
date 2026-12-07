@@ -1,12 +1,16 @@
 package org.umn.gearhub.navigation
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -19,7 +23,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.umn.gearhub.data.dummy.DummyLocations
+import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
+import org.umn.gearhub.ui.animation.LocalSharedTransitionScope
+import org.umn.gearhub.ui.animation.ProvideNavAnimatedScope
 import org.umn.gearhub.di.gearHubViewModel
 import org.umn.gearhub.ui.screens.activity.ActivityScreen
 import org.umn.gearhub.ui.screens.activity.ActivityViewModel
@@ -51,6 +58,7 @@ import org.umn.gearhub.ui.screens.verification.KTMVerificationViewModel
 import org.umn.gearhub.util.activeLocationOf
 import org.umn.gearhub.util.isGpsActive
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AppNavGraph(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
@@ -76,6 +84,11 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
     val unverifiedHandler: () -> Unit = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } }
     val locationState by locationViewModel.uiState.collectAsState()
     var selectedLocation by rememberSaveable { mutableStateOf(DummyLocations.DEFAULT) }
+    var previewGear by remember { mutableStateOf<Gear?>(null) }
+    val openGear: (Int, List<Gear>) -> Unit = { id, gears ->
+        previewGear = gears.firstOrNull { it.id == id }
+        navController.navigate(Routes.detail(id))
+    }
     val gpsActive = isGpsActive(locationState.userLocation, locationState.isUsingGPS)
     val activeLocation = activeLocationOf(
         selectedLocation = selectedLocation,
@@ -121,274 +134,294 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
 
     val startDestination = if (currentUser != null) Routes.HOME else Routes.LOGIN
 
-    NavHost(navController, startDestination = startDestination, modifier = modifier) {
-        composable(Routes.LOGIN) {
-            LoginScreen(
-                onSignIn = { email, password -> authViewModel.signIn(email, password) },
-                onLoginSuccess = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
-                    }
-                },
-                onRegisterClick = {
-                    navController.navigate(Routes.REGISTER) { launchSingleTop = true }
+    SharedTransitionLayout(modifier) {
+        CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+            NavHost(
+                navController,
+                startDestination = startDestination,
+                enterTransition = gearHubEnter,
+                exitTransition = gearHubExit,
+                popEnterTransition = gearHubPopEnter,
+                popExitTransition = gearHubPopExit
+            ) {
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        onSignIn = { email, password -> authViewModel.signIn(email, password) },
+                        onLoginSuccess = {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                            }
+                        },
+                        onRegisterClick = {
+                            navController.navigate(Routes.REGISTER) { launchSingleTop = true }
+                        }
+                    )
                 }
-            )
-        }
-        composable(Routes.REGISTER) {
-            RegisterScreen(
-                onSignUp = { name, email, password -> authViewModel.signUp(name, email, password) },
-                onRegisterSuccess = { navController.popBackStack() },
-                onLoginClick = { navController.popBackStack() }
-            )
-        }
-        composable(Routes.HOME) {
-            val homeViewModel = gearHubViewModel { c ->
-                HomeViewModel(c.gearRepository, c.rentalRepository, c.syncManager)
-            }
-            val homeUiState by homeViewModel.uiState.collectAsState()
-            HomeScreen(
-                uiState = homeUiState,
-                currentUser = currentUser,
-                selectedLocation = selectedLocation,
-                activeLocation = activeLocation,
-                isUsingGPS = gpsActive,
-                isVerified = isVerified,
-                onUnverifiedClick = unverifiedHandler,
-                onLocationClick = {
-                    navController.navigate(Routes.LOCATION) { launchSingleTop = true }
-                },
-                onGearClick = { id -> navController.navigate(Routes.detail(id)) },
-                onSearchClick = { navController.navigate(Routes.search()) },
-                onCategoryClick = { category ->
-                    navController.navigate(Routes.search(category.name))
-                },
-                onBottomNav = onBottomNav
-            )
-        }
-        composable(Routes.LOCATION) {
-            LocationScreen(
-                selectedLocation = selectedLocation,
-                locationState = locationState,
-                onDetect = { granted ->
-                    if (granted) {
-                        locationViewModel.detect(context)
-                    } else {
-                        locationViewModel.onPermissionDenied()
-                    }
-                },
-                onBack = { navController.popBackStack() },
-                onConfirm = { location, useGps ->
-                    selectedLocation = location
-                    locationViewModel.setUsingGPS(useGps)
-                    navController.popBackStack()
+                composable(Routes.REGISTER) {
+                    RegisterScreen(
+                        onSignUp = { name, email, password -> authViewModel.signUp(name, email, password) },
+                        onRegisterSuccess = { navController.popBackStack() },
+                        onLoginClick = { navController.popBackStack() }
+                    )
                 }
-            )
-        }
-        composable(Routes.SEARCH_PATTERN, categoryArg) { entry ->
-            val searchViewModel = gearHubViewModel { c ->
-                SearchViewModel(c.gearRepository, c.syncManager)
-            }
-            val searchUiState by searchViewModel.uiState.collectAsState()
-            SearchScreen(
-                uiState = searchUiState,
-                selectedLocation = selectedLocation,
-                activeLocation = activeLocation,
-                isUsingGPS = gpsActive,
-                isVerified = isVerified,
-                onUnverifiedClick = unverifiedHandler,
-                onLocationClick = {
-                    navController.navigate(Routes.LOCATION) { launchSingleTop = true }
-                },
-                initialCategory = entry.arguments?.getString("category"),
-                onGearClick = { id -> navController.navigate(Routes.detail(id)) },
-                onBottomNav = onBottomNav
-            )
-        }
-        composable(Routes.DETAIL, gearIdArg) { entry ->
-            val gearId = entry.arguments?.getInt("gearId") ?: return@composable
-            val detailViewModel = gearHubViewModel(key = "detail_$gearId") { c ->
-                GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
-            }
-            val detailUiState by detailViewModel.uiState.collectAsState()
-            GearDetailScreen(
-                uiState = detailUiState,
-                onBack = { navController.popBackStack() },
-                onRentClick = { id -> navController.navigate(Routes.rent(id)) },
-                userLocation = activeLocation,
-                selectedLocation = selectedLocation,
-                isUsingGPS = gpsActive
-            )
-        }
-        composable(Routes.RENT, gearIdArg) { entry ->
-            val gearId = entry.arguments?.getInt("gearId") ?: return@composable
-            val rentViewModel = gearHubViewModel(key = "rent_$gearId") { c ->
-                RentViewModel(gearId, c.gearRepository, c.bookingRepository)
-            }
-            RentScreen(
-                viewModel = rentViewModel,
-                onBack = { navController.popBackStack() },
-                onContinue = { id, pickup, returnDate ->
-                    navController.navigate(Routes.payment(id, pickup, returnDate))
-                },
-                syncState = syncState
-            )
-        }
-        composable(Routes.PAYMENT, paymentArgs) { entry ->
-            val args = entry.arguments
-            val gearId = args?.getInt("gearId") ?: -1
-            val pickup = args?.getLong("pickup") ?: 0L
-            val returnDate = args?.getLong("returnDate") ?: 0L
-            val paymentViewModel = gearHubViewModel(key = "payment_${gearId}_${pickup}_$returnDate") { c ->
-                PaymentViewModel(gearId, pickup, returnDate, c.gearRepository, c.rentalRepository)
-            }
-            PaymentScreen(
-                viewModel = paymentViewModel,
-                onBack = { navController.popBackStack() },
-                onPaid = { id, p, r, methodId ->
-                    navController.navigate(Routes.success(id, p, r, methodId)) {
-                        popUpTo(Routes.HOME) { inclusive = false }
-                        launchSingleTop = true
+                composable(Routes.HOME) {
+                    val homeViewModel = gearHubViewModel { c ->
+                        HomeViewModel(c.gearRepository, c.rentalRepository, c.syncManager)
                     }
-                },
-                syncState = syncState
-            )
-        }
-        val startVerificationHandler: () -> Unit = {
-            navController.navigate(Routes.KTM_VERIFICATION) { launchSingleTop = true }
-        }
+                    val homeUiState by homeViewModel.uiState.collectAsState()
+                    ProvideNavAnimatedScope(this) {
+                        HomeScreen(
+                            uiState = homeUiState,
+                            currentUser = currentUser,
+                            selectedLocation = selectedLocation,
+                            activeLocation = activeLocation,
+                            isUsingGPS = gpsActive,
+                            isVerified = isVerified,
+                            onUnverifiedClick = unverifiedHandler,
+                            onLocationClick = {
+                                navController.navigate(Routes.LOCATION) { launchSingleTop = true }
+                            },
+                            onGearClick = { id -> openGear(id, homeUiState.gears) },
+                            onSearchClick = { navController.navigate(Routes.search()) },
+                            onCategoryClick = { category ->
+                                navController.navigate(Routes.search(category.name))
+                            },
+                            onBottomNav = onBottomNav
+                        )
+                    }
+                }
+                composable(Routes.LOCATION) {
+                    LocationScreen(
+                        selectedLocation = selectedLocation,
+                        locationState = locationState,
+                        onDetect = { granted ->
+                            if (granted) {
+                                locationViewModel.detect(context)
+                            } else {
+                                locationViewModel.onPermissionDenied()
+                            }
+                        },
+                        onBack = { navController.popBackStack() },
+                        onConfirm = { location, useGps ->
+                            selectedLocation = location
+                            locationViewModel.setUsingGPS(useGps)
+                            navController.popBackStack()
+                        }
+                    )
+                }
+                composable(Routes.SEARCH_PATTERN, categoryArg) { entry ->
+                    val searchViewModel = gearHubViewModel { c ->
+                        SearchViewModel(c.gearRepository, c.syncManager)
+                    }
+                    val searchUiState by searchViewModel.uiState.collectAsState()
+                    ProvideNavAnimatedScope(this) {
+                        SearchScreen(
+                            uiState = searchUiState,
+                            selectedLocation = selectedLocation,
+                            activeLocation = activeLocation,
+                            isUsingGPS = gpsActive,
+                            isVerified = isVerified,
+                            onUnverifiedClick = unverifiedHandler,
+                            onLocationClick = {
+                                navController.navigate(Routes.LOCATION) { launchSingleTop = true }
+                            },
+                            initialCategory = entry.arguments?.getString("category"),
+                            onGearClick = { id -> openGear(id, searchUiState.gears) },
+                            onBottomNav = onBottomNav
+                        )
+                    }
+                }
+                composable(Routes.DETAIL, gearIdArg) { entry ->
+                    val gearId = entry.arguments?.getInt("gearId") ?: return@composable
+                    val detailViewModel = gearHubViewModel(key = "detail_$gearId") { c ->
+                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
+                    }
+                    val detailUiState by detailViewModel.uiState.collectAsState()
+                    ProvideNavAnimatedScope(this) {
+                        GearDetailScreen(
+                            uiState = detailUiState,
+                            onBack = { navController.popBackStack() },
+                            onRentClick = { id -> navController.navigate(Routes.rent(id)) },
+                            userLocation = activeLocation,
+                            selectedLocation = selectedLocation,
+                            isUsingGPS = gpsActive,
+                            previewGear = previewGear?.takeIf { it.id == gearId }
+                        )
+                    }
+                }
+                composable(Routes.RENT, gearIdArg) { entry ->
+                    val gearId = entry.arguments?.getInt("gearId") ?: return@composable
+                    val rentViewModel = gearHubViewModel(key = "rent_$gearId") { c ->
+                        RentViewModel(gearId, c.gearRepository, c.bookingRepository)
+                    }
+                    RentScreen(
+                        viewModel = rentViewModel,
+                        onBack = { navController.popBackStack() },
+                        onContinue = { id, pickup, returnDate ->
+                            navController.navigate(Routes.payment(id, pickup, returnDate))
+                        },
+                        syncState = syncState
+                    )
+                }
+                composable(Routes.PAYMENT, paymentArgs) { entry ->
+                    val args = entry.arguments
+                    val gearId = args?.getInt("gearId") ?: -1
+                    val pickup = args?.getLong("pickup") ?: 0L
+                    val returnDate = args?.getLong("returnDate") ?: 0L
+                    val paymentViewModel = gearHubViewModel(key = "payment_${gearId}_${pickup}_$returnDate") { c ->
+                        PaymentViewModel(gearId, pickup, returnDate, c.gearRepository, c.rentalRepository)
+                    }
+                    PaymentScreen(
+                        viewModel = paymentViewModel,
+                        onBack = { navController.popBackStack() },
+                        onPaid = { id, p, r, methodId ->
+                            navController.navigate(Routes.success(id, p, r, methodId)) {
+                                popUpTo(Routes.HOME) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
+                        syncState = syncState
+                    )
+                }
+                val startVerificationHandler: () -> Unit = {
+                    navController.navigate(Routes.KTM_VERIFICATION) { launchSingleTop = true }
+                }
 
-        composable(Routes.ACTIVITY) {
-            val activityViewModel = gearHubViewModel { c ->
-                ActivityViewModel(c.rentalRepository, c.gearRepository, c.syncManager)
-            }
-            val activityUiState by activityViewModel.uiState.collectAsState()
-            ActivityScreen(
-                uiState = activityUiState,
-                onRentalClick = { id -> navController.navigate(Routes.detail(id)) },
-                onConditionClick = { rentalId -> navController.navigate(Routes.condition(rentalId)) },
-                onCancelRental = activityViewModel::cancelRental,
-                onReturnRental = activityViewModel::markAsReturned,
-                onClearMessages = activityViewModel::clearMessages,
-                isVerified = isVerified,
-                onStartVerification = startVerificationHandler,
-                onBottomNav = onBottomNav
-            )
-        }
-        composable(
-            route = Routes.CONDITION,
-            arguments = listOf(navArgument("rentalId") { type = NavType.IntType })
-        ) { backStackEntry ->
-            val rentalId = backStackEntry.arguments?.getInt("rentalId") ?: 0
-            val conditionViewModel = gearHubViewModel(key = "condition_$rentalId") { c ->
-                ConditionViewModel(
-                    rentalId = rentalId,
-                    rentalRepository = c.rentalRepository,
-                    gearRepository = c.gearRepository,
-                    mediaRepository = c.mediaRepository,
-                    syncScheduler = c.syncManager
-                )
-            }
-            val conditionUiState by conditionViewModel.uiState.collectAsState()
-            ConditionScreen(
-                rentalId = rentalId,
-                uiState = conditionUiState,
-                onBack = { navController.popBackStack() },
-                onConfirmCondition = conditionViewModel::confirmCondition,
-                onConfirm = { navController.popBackStack() }
-            )
-        }
-        composable(Routes.KTM_VERIFICATION) {
-            val verificationViewModel = gearHubViewModel { c ->
-                KTMVerificationViewModel(c.mediaRepository)
-            }
-            val verificationUiState by verificationViewModel.uiState.collectAsState()
-            KTMVerificationScreen(
-                uiState = verificationUiState,
-                onBack = { navController.popBackStack() },
-                onSubmitVerification = verificationViewModel::submitVerification,
-                onConsumeVerified = verificationViewModel::consumeVerified,
-                onVerified = {
-                    authViewModel.setVerified(true)
-                    navController.popBackStack()
-                }
-            )
-        }
-        composable(Routes.PROFILE) {
-            ProfileScreen(
-                currentUser = currentUser,
-                isVerified = isVerified,
-                syncState = syncState,
-                onUpdateDisplayName = authViewModel::updateDisplayName,
-                onStartVerification = startVerificationHandler,
-                onAddGear = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
-                onMyGears = { navController.navigate(Routes.MY_GEARS) { launchSingleTop = true } },
-                onActivity = { onBottomNav(Routes.ACTIVITY) },
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(Routes.LOGIN) {
-                        popUpTo(0) { inclusive = true }
+                composable(Routes.ACTIVITY) {
+                    val activityViewModel = gearHubViewModel { c ->
+                        ActivityViewModel(c.rentalRepository, c.gearRepository, c.syncManager)
                     }
-                },
-                onBottomNav = onBottomNav
-            )
-        }
-        composable(Routes.MY_GEARS) {
-            val ownerName = currentUser?.name ?: "Pengguna GearHub"
-            val myGearsViewModel = gearHubViewModel(key = "my_gears_${currentUserId}_$ownerName") { c ->
-                MyGearsViewModel(currentUserId, ownerName, c.gearRepository, c.syncManager)
-            }
-            val myGearsUiState by myGearsViewModel.uiState.collectAsState()
-            MyGearsScreen(
-                uiState = myGearsUiState,
-                onBack = { navController.popBackStack() },
-                onGearClick = { id -> navController.navigate(Routes.detail(id)) },
-                onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
-                onUpdateGear = myGearsViewModel::updateGear,
-                onDeleteGear = myGearsViewModel::deleteGear,
-                onClearMessages = myGearsViewModel::clearMessages
-            )
-        }
-        composable(Routes.ADD_GEAR) {
-            val addGearViewModel = gearHubViewModel { c ->
-                AddGearViewModel(c.gearRepository)
-            }
-            val addGearUiState by addGearViewModel.uiState.collectAsState()
-            AddGearScreen(
-                uiState = addGearUiState,
-                ownerName = currentUser?.name ?: "Pengguna GearHub",
-                isVerified = isVerified,
-                onUnverifiedClick = startVerificationHandler,
-                onBack = { navController.popBackStack() },
-                onHome = { onBottomNav(Routes.HOME) },
-                onPublish = addGearViewModel::publishGear,
-                onConsumePublished = addGearViewModel::consumePublished,
-                onPublished = { id ->
-                    navController.navigate(Routes.detail(id)) {
-                        popUpTo(Routes.ADD_GEAR) { inclusive = true }
+                    val activityUiState by activityViewModel.uiState.collectAsState()
+                    ActivityScreen(
+                        uiState = activityUiState,
+                        onRentalClick = { id -> navController.navigate(Routes.detail(id)) },
+                        onConditionClick = { rentalId -> navController.navigate(Routes.condition(rentalId)) },
+                        onCancelRental = activityViewModel::cancelRental,
+                        onReturnRental = activityViewModel::markAsReturned,
+                        onClearMessages = activityViewModel::clearMessages,
+                        isVerified = isVerified,
+                        onStartVerification = startVerificationHandler,
+                        onBottomNav = onBottomNav
+                    )
+                }
+                composable(
+                    route = Routes.CONDITION,
+                    arguments = listOf(navArgument("rentalId") { type = NavType.IntType })
+                ) { backStackEntry ->
+                    val rentalId = backStackEntry.arguments?.getInt("rentalId") ?: 0
+                    val conditionViewModel = gearHubViewModel(key = "condition_$rentalId") { c ->
+                        ConditionViewModel(
+                            rentalId = rentalId,
+                            rentalRepository = c.rentalRepository,
+                            gearRepository = c.gearRepository,
+                            mediaRepository = c.mediaRepository,
+                            syncScheduler = c.syncManager
+                        )
+                    }
+                    val conditionUiState by conditionViewModel.uiState.collectAsState()
+                    ConditionScreen(
+                        rentalId = rentalId,
+                        uiState = conditionUiState,
+                        onBack = { navController.popBackStack() },
+                        onConfirmCondition = conditionViewModel::confirmCondition,
+                        onConfirm = { navController.popBackStack() }
+                    )
+                }
+                composable(Routes.KTM_VERIFICATION) {
+                    val verificationViewModel = gearHubViewModel { c ->
+                        KTMVerificationViewModel(c.mediaRepository)
+                    }
+                    val verificationUiState by verificationViewModel.uiState.collectAsState()
+                    KTMVerificationScreen(
+                        uiState = verificationUiState,
+                        onBack = { navController.popBackStack() },
+                        onSubmitVerification = verificationViewModel::submitVerification,
+                        onConsumeVerified = verificationViewModel::consumeVerified,
+                        onVerified = {
+                            authViewModel.setVerified(true)
+                            navController.popBackStack()
+                        }
+                    )
+                }
+                composable(Routes.PROFILE) {
+                    ProfileScreen(
+                        currentUser = currentUser,
+                        isVerified = isVerified,
+                        syncState = syncState,
+                        onUpdateDisplayName = authViewModel::updateDisplayName,
+                        onStartVerification = startVerificationHandler,
+                        onAddGear = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
+                        onMyGears = { navController.navigate(Routes.MY_GEARS) { launchSingleTop = true } },
+                        onActivity = { onBottomNav(Routes.ACTIVITY) },
+                        onLogout = {
+                            authViewModel.logout()
+                            navController.navigate(Routes.LOGIN) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        },
+                        onBottomNav = onBottomNav
+                    )
+                }
+                composable(Routes.MY_GEARS) {
+                    val ownerName = currentUser?.name ?: "Pengguna GearHub"
+                    val myGearsViewModel = gearHubViewModel(key = "my_gears_${currentUserId}_$ownerName") { c ->
+                        MyGearsViewModel(currentUserId, ownerName, c.gearRepository, c.syncManager)
+                    }
+                    val myGearsUiState by myGearsViewModel.uiState.collectAsState()
+                    ProvideNavAnimatedScope(this) {
+                        MyGearsScreen(
+                            uiState = myGearsUiState,
+                            onBack = { navController.popBackStack() },
+                            onGearClick = { id -> openGear(id, myGearsUiState.gears) },
+                            onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
+                            onUpdateGear = myGearsViewModel::updateGear,
+                            onDeleteGear = myGearsViewModel::deleteGear,
+                            onClearMessages = myGearsViewModel::clearMessages
+                        )
                     }
                 }
-            )
-        }
-        composable(Routes.SUCCESS, successArgs) { entry ->
-            val args = entry.arguments
-            val gearId = args?.getInt("gearId") ?: -1
-            val detailViewModel = gearHubViewModel(key = "success_gear_$gearId") { c ->
-                GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
-            }
-            val detailUiState by detailViewModel.uiState.collectAsState()
-            SuccessScreen(
-                gear = detailUiState.gear,
-                pickupMillis = args?.getLong("pickup") ?: 0L,
-                returnMillis = args?.getLong("returnDate") ?: 0L,
-                methodId = args?.getInt("methodId") ?: 0,
-                onHome = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(Routes.HOME) { inclusive = false }
-                        launchSingleTop = true
+                composable(Routes.ADD_GEAR) {
+                    val addGearViewModel = gearHubViewModel { c ->
+                        AddGearViewModel(c.gearRepository)
                     }
+                    val addGearUiState by addGearViewModel.uiState.collectAsState()
+                    AddGearScreen(
+                        uiState = addGearUiState,
+                        ownerName = currentUser?.name ?: "Pengguna GearHub",
+                        isVerified = isVerified,
+                        onUnverifiedClick = startVerificationHandler,
+                        onBack = { navController.popBackStack() },
+                        onHome = { onBottomNav(Routes.HOME) },
+                        onPublish = addGearViewModel::publishGear,
+                        onConsumePublished = addGearViewModel::consumePublished,
+                        onPublished = { id ->
+                            navController.navigate(Routes.detail(id)) {
+                                popUpTo(Routes.ADD_GEAR) { inclusive = true }
+                            }
+                        }
+                    )
                 }
-            )
+                composable(Routes.SUCCESS, successArgs) { entry ->
+                    val args = entry.arguments
+                    val gearId = args?.getInt("gearId") ?: -1
+                    val detailViewModel = gearHubViewModel(key = "success_gear_$gearId") { c ->
+                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
+                    }
+                    val detailUiState by detailViewModel.uiState.collectAsState()
+                    SuccessScreen(
+                        gear = detailUiState.gear,
+                        pickupMillis = args?.getLong("pickup") ?: 0L,
+                        returnMillis = args?.getLong("returnDate") ?: 0L,
+                        methodId = args?.getInt("methodId") ?: 0,
+                        onHome = {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(Routes.HOME) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 }
