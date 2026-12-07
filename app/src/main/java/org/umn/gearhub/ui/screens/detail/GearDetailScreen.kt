@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.ui.animation.rememberGearPhotoRequest
+import org.umn.gearhub.ui.animation.sharedGearImage
 import org.umn.gearhub.ui.components.AvailabilityCalendarDialog
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.PillShape
@@ -69,16 +71,18 @@ fun GearDetailScreen(
     modifier: Modifier = Modifier,
     userLocation: GPSLocation? = null,
     selectedLocation: String = "",
-    isUsingGPS: Boolean = false
+    isUsingGPS: Boolean = false,
+    previewGear: Gear? = null
 ) {
-    if (uiState.isLoading) {
+    // The tapped card's gear renders while the ViewModel loads, so the photo can morph in.
+    val gear = uiState.gear ?: previewGear.takeIf { uiState.isLoading }
+    if (gear == null && uiState.isLoading) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
 
-    val gear = uiState.gear
     if (gear == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -237,12 +241,13 @@ private fun ImageHeader(gear: Gear, onBack: () -> Unit) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
             gear.images.getOrNull(page)?.let { res ->
                 AsyncImage(
-                    model = res,
+                    model = if (page == 0) rememberGearPhotoRequest(res) else res,
                     contentDescription = gear.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 90.dp, vertical = 64.dp)
+                        .then(if (page == 0) Modifier.sharedGearImage(gear.id) else Modifier)
                 )
             }
         }

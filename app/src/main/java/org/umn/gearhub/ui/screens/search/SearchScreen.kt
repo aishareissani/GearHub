@@ -31,12 +31,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,7 +58,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.umn.gearhub.data.dummy.DummyLocations
@@ -71,6 +69,9 @@ import org.umn.gearhub.ui.components.BottomNavBar
 import org.umn.gearhub.ui.components.CategoryChip
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
+import org.umn.gearhub.ui.components.GearCardSkeleton
+import org.umn.gearhub.ui.components.SKELETON_CARD_COUNT
+import org.umn.gearhub.ui.components.isStillLoading
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.ui.theme.PillShape
@@ -306,108 +307,82 @@ fun SearchScreen(
                 onClearMinRating = { minRating = null }
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (criteria.hasAnyActiveFilter) {
-                        "${results.size} gear ditemukan"
-                    } else {
-                        "${results.size} gear tersedia"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
-                if (criteria.hasAnyActiveFilter) {
-                    Text(
-                        text = "Reset semua",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { applyCriteria(criteria.resetAll()) }
-                    )
-                }
-            }
-
-            if (results.isEmpty()) {
-                if (criteria.hasAnyActiveFilter) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(horizontal = 24.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.SearchOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(64.dp)
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Text(
-                                text = "Gear tidak ditemukan",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = if (criteria.activeSheetFilterCount > 0) {
-                                    "Coba longgarkan filter harga, rating, atau tanggal sewa"
-                                } else {
-                                    "Coba kata kunci atau kategori lain"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.outline,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            OutlinedButton(
-                                onClick = { applyCriteria(criteria.resetAll()) },
-                                shape = PillShape,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                            ) {
-                                Text(
-                                    text = "Reset semua filter",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    EmptyStateView(
-                        title = "Gear tidak ditemukan",
-                        subtitle = "Coba kata kunci atau kategori lain",
-                        icon = Icons.Outlined.SearchOff
-                    )
-                }
-            } else {
+            if (uiState.gears.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    userScrollEnabled = false
                 ) {
-                    items(results, key = { it.gear.clientId.ifBlank { it.gear.id.toString() } }) { item ->
-                        GearCard(
-                            gear = item.gear,
-                            onClick = { onGearClick(item.gear.id) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(),
-                            distanceLabel = gearDistanceLabel(
-                                gear = item.gear,
-                                selectedLocation = selectedLocation,
-                                activeLocation = activeLocation,
-                                isUsingGPS = isUsingGPS
-                            ),
-                            matchHint = item.matchHint
+                    items(SKELETON_CARD_COUNT) { GearCardSkeleton() }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (criteria.hasAnyActiveFilter) {
+                            "${results.size} gear ditemukan"
+                        } else {
+                            "${results.size} gear tersedia"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (criteria.hasAnyActiveFilter) {
+                        Text(
+                            text = "Reset semua",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { applyCriteria(criteria.resetAll()) }
                         )
+                    }
+                }
+
+                if (results.isEmpty()) {
+                    EmptyStateView(
+                        title = "Gear tidak ditemukan",
+                        subtitle = if (criteria.activeSheetFilterCount > 0) {
+                            "Coba longgarkan filter harga, rating, atau tanggal sewa"
+                        } else {
+                            "Coba kata kunci atau kategori lain"
+                        },
+                        icon = Icons.Default.SearchOff,
+                        actionLabel = if (criteria.hasAnyActiveFilter) "Reset semua filter" else null,
+                        onAction = { applyCriteria(criteria.resetAll()) },
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        items(results, key = { it.gear.clientId.ifBlank { it.gear.id.toString() } }) { item ->
+                            GearCard(
+                                gear = item.gear,
+                                onClick = { onGearClick(item.gear.id) },
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(),
+                                distanceLabel = gearDistanceLabel(
+                                    gear = item.gear,
+                                    selectedLocation = selectedLocation,
+                                    activeLocation = activeLocation,
+                                    isUsingGPS = isUsingGPS
+                                ),
+                                matchHint = item.matchHint
+                            )
+                        }
                     }
                 }
             }
