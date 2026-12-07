@@ -41,7 +41,8 @@ fun GearCard(
     gear: Gear,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    distanceLabel: String? = null
+    distanceLabel: String? = null,
+    matchHint: String? = null
 ) {
     val perDayStyle = MaterialTheme.typography.labelSmall
         .toSpanStyle()
@@ -114,6 +115,22 @@ fun GearCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (!matchHint.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialTheme.shapes.small
+                ) {
+                    Text(
+                        text = matchHint,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, null, modifier = Modifier.size(14.dp))
