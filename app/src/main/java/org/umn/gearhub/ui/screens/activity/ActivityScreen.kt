@@ -544,8 +544,7 @@ private fun RentalCard(
                 FilledTonalButton(
                     onClick = {
                         when (rental.status) {
-                            RentalStatus.MENUNGGU -> onConditionClick()
-                            RentalStatus.BERLANGSUNG -> onReturnClick()
+                            RentalStatus.MENUNGGU, RentalStatus.BERLANGSUNG -> onConditionClick()
                             RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> onClick()
                         }
                     },
