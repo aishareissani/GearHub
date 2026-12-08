@@ -133,20 +133,21 @@ fun AuthButton(
     isLoading: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    useMutedColor: Boolean = false
+    useMutedColor: Boolean = false,
+    enabled: Boolean = true
 ) {
     val containerColor = if (useMutedColor) YellowContainer else MaterialTheme.colorScheme.secondary
     val contentColor = if (useMutedColor) OnYellowContainer else MaterialTheme.colorScheme.onSecondary
 
     Button(
         onClick = onClick,
-        enabled = !isLoading,
+        enabled = enabled && !isLoading,
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
-            disabledContainerColor = containerColor,
-            disabledContentColor = contentColor
+            disabledContainerColor = containerColor.copy(alpha = 0.5f),
+            disabledContentColor = contentColor.copy(alpha = 0.5f)
         ),
         modifier = modifier
             .fillMaxWidth()
