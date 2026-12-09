@@ -1,6 +1,5 @@
 package org.umn.gearhub.ui.screens.profile
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -64,6 +63,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.umn.gearhub.data.model.User
+import org.umn.gearhub.data.model.WalletLedgerEntry
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.theme.GearHubTheme
@@ -94,20 +94,31 @@ fun ProfileScreen(
     onActivity: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
-    heldDeposit: Int = 0
+    heldDeposit: Int = 0,
+    walletBalance: Int = 250_000,
+    onLoadLedger: suspend () -> Result<List<WalletLedgerEntry>> = { Result.success(emptyList()) }
 ) {
-    val context = LocalContext.current
-    val prefs = remember(currentUser?.email) {
-        context.applicationContext.getSharedPreferences("gearhub_user_prefs", Context.MODE_PRIVATE)
-    }
-    val currentBalance = currentUser?.email?.let { prefs.getInt("balance_$it", 250_000) } ?: 250_000
-
     val scope = rememberCoroutineScope()
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showHelp by rememberSaveable { mutableStateOf(false) }
     var showEditProfile by rememberSaveable { mutableStateOf(false) }
     var showSyncInfo by rememberSaveable { mutableStateOf(false) }
     var showVerificationPrompt by rememberSaveable { mutableStateOf(false) }
+    var showLedger by rememberSaveable { mutableStateOf(false) }
+    var ledgerEntries by remember { mutableStateOf<List<WalletLedgerEntry>>(emptyList()) }
+    var ledgerLoading by remember { mutableStateOf(false) }
+    var ledgerError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(showLedger) {
+        if (showLedger) {
+            ledgerLoading = true
+            ledgerError = null
+            onLoadLedger()
+                .onSuccess { ledgerEntries = it }
+                .onFailure { ledgerError = "Riwayat saldo belum tersedia (butuh koneksi internet)." }
+            ledgerLoading = false
+        }
+    }
 
     val name = currentUser?.name ?: "Pengguna GearHub"
 
@@ -235,6 +246,7 @@ fun ProfileScreen(
                 }
 
                 Surface(
+                    onClick = { showLedger = true },
                     shape = PillShape,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
                     modifier = Modifier.padding(top = 4.dp)
@@ -251,9 +263,15 @@ fun ProfileScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            "Saldo: ${formatRupiah(currentBalance)}",
+                            "Saldo: ${formatRupiah(walletBalance)}",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Riwayat saldo",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -411,6 +429,83 @@ fun ProfileScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showSyncInfo = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    if (showLedger) {
+        AlertDialog(
+            onDismissRequest = { showLedger = false },
+            title = { Text("Riwayat Saldo GearHub") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Saldo saat ini: ${formatRupiah(walletBalance)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    when {
+                        ledgerLoading -> Text(
+                            "Memuat riwayat transaksi...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ledgerError != null -> Text(
+                            ledgerError!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ledgerEntries.isEmpty() -> Text(
+                            "Belum ada catatan transaksi di ledger server.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        else -> {
+                            ledgerEntries.forEachIndexed { idx, entry ->
+                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            entry.entryType.label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        entry.note?.takeIf { it.isNotBlank() }?.let { note ->
+                                            Text(
+                                                note,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    val prefix = if (entry.amount >= 0) "+" else "-"
+                                    val amountColor = if (entry.amount >= 0) {
+                                        MaterialTheme.colorScheme.tertiary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    }
+                                    Text(
+                                        "$prefix${formatRupiah(kotlin.math.abs(entry.amount))}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = amountColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLedger = false }) { Text("Tutup") }
             }
         )
     }

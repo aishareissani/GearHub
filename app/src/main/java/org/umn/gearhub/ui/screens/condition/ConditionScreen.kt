@@ -30,6 +30,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -59,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -73,6 +75,7 @@ import org.umn.gearhub.util.DepositMessages
 import org.umn.gearhub.util.DepositNotifier
 import org.umn.gearhub.util.DepositPolicy
 import org.umn.gearhub.util.DepositSettlement
+import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.ReturnCondition
 import org.umn.gearhub.util.formatRupiah
 
@@ -81,7 +84,7 @@ fun ConditionScreen(
     rentalId: Int,
     uiState: ConditionUiState,
     onBack: () -> Unit,
-    onConfirmCondition: (List<Uri>, ReturnCondition, List<String>, String) -> Unit,
+    onConfirmCondition: (List<Uri>, ReturnCondition, List<String>, String, String) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -93,6 +96,7 @@ fun ConditionScreen(
     val imageUris = imageUriStrings.map { Uri.parse(it) }
 
     val isReturn = uiState.rental?.status == RentalStatus.BERLANGSUNG
+    val requiresPickupPin = !isReturn && uiState.requiresPickupPin
     val coreItem = DepositPolicy.coreItem(includedItems)
 
     var checkedMap by rememberSaveable(rentalId, includedItems) {
@@ -100,13 +104,14 @@ fun ConditionScreen(
     }
     var condition by rememberSaveable { mutableStateOf(ReturnCondition.GOOD) }
     var notes by rememberSaveable { mutableStateOf("") }
+    var pickupCode by rememberSaveable(rentalId) { mutableStateOf("") }
 
     val missingItems = includedItems.filter { checkedMap[it] == false }
-    val canConfirm = imageUris.isNotEmpty()
+    val canConfirm = imageUris.isNotEmpty() && (!requiresPickupPin || PickupPinPolicy.isValidFormat(pickupCode))
 
     val submit = {
         wasReturn = isReturn
-        onConfirmCondition(imageUris, condition, missingItems, notes)
+        onConfirmCondition(imageUris, condition, missingItems, notes, pickupCode)
     }
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(
@@ -396,6 +401,40 @@ fun ConditionScreen(
                     )
                 }
 
+                if (requiresPickupPin) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Kode serah-terima (6 digit)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (uiState.rental?.isPendingSync == true) {
+                                "Sewa belum tersinkron ke server. Tunggu sebentar sampai kode 6 digit muncul di akun pemilik."
+                            } else {
+                                "Minta kode 6 digit dari pemilik saat serah-terima gear untuk membuktikan pengambilan dua arah."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = pickupCode,
+                            onValueChange = { pickupCode = PickupPinPolicy.sanitizeInput(it) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            placeholder = { Text("Contoh: 482915") },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         "Catatan (opsional)",
@@ -580,7 +619,7 @@ private fun ConditionScreenPreview() {
             rentalId = 1,
             uiState = ConditionUiState(),
             onBack = {},
-            onConfirmCondition = { _, _, _, _ -> },
+            onConfirmCondition = { _, _, _, _, _ -> },
             onConfirm = {}
         )
     }

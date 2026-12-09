@@ -85,6 +85,7 @@ import org.umn.gearhub.ui.components.isStillLoading
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.BadgeTone
+import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.formatDateRange
 import org.umn.gearhub.util.formatRupiah
 import org.umn.gearhub.util.rentalBadge
@@ -643,6 +644,42 @@ private fun RentalCard(
                             formatRupiah(total),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (isOwnerView && rental.status == RentalStatus.MENUNGGU && !rental.pickupCode.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = colors.secondaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Kode serah-terima",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSecondaryContainer
+                            )
+                            Text(
+                                "Berikan kode ini ke penyewa saat menyerahkan gear",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSecondaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            PickupPinPolicy.formatForDisplay(rental.pickupCode),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSecondaryContainer
                         )
                     }
                 }

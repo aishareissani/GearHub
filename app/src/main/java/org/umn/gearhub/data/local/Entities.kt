@@ -110,6 +110,7 @@ data class RentalEntity(
     val ownerReview: String? = null,
     val pendingPickupPhotos: List<String> = emptyList(),
     val pendingReturnPhotos: List<String> = emptyList(),
+    val pendingPickupCode: String? = null,
     val updatedAtMillis: Long,
     val syncState: String,
     val deleted: Boolean
@@ -129,7 +130,8 @@ data class RentalEntity(
         depositStatus = DepositStatus.fromStringOrNull(depositStatus),
         depositRefundAmount = depositRefundAmount,
         returnNotes = returnNotes,
-        ownerReview = OwnerReview.fromStringOrNull(ownerReview)
+        ownerReview = OwnerReview.fromStringOrNull(ownerReview),
+        pendingPickupCode = pendingPickupCode
     )
 }
 

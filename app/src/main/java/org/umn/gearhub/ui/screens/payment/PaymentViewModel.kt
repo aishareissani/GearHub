@@ -14,6 +14,7 @@ import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.PaymentMethodRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.repository.WalletRepository
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.SaldoStore
@@ -53,25 +54,28 @@ class PaymentViewModel(
     private val pickup: Long,
     private val returnDate: Long,
     gearRepository: GearRepository,
-    private val rentalRepository: RentalRepository
+    private val rentalRepository: RentalRepository,
+    private val walletRepository: WalletRepository
 ) : AndroidViewModel(application) {
 
     private val saldo = SaldoStore(application)
 
-    private val userBalance: Int
-        get() = saldo.currentBalance()
-
     private val formState = MutableStateFlow(PaymentFormState())
+
+    init {
+        viewModelScope.launch { walletRepository.refreshBalance() }
+    }
 
     val uiState: StateFlow<PaymentUiState> = combine(
         gearRepository.observeById(gearId),
-        formState
-    ) { gear, form ->
+        formState,
+        walletRepository.balanceVersion
+    ) { gear, form, _ ->
         PaymentUiState(
             gear = gear,
             pickupMillis = pickup,
             returnMillis = returnDate,
-            userBalance = userBalance,
+            userBalance = saldo.currentBalance(),
             selectedMethodId = form.selectedMethodId,
             isLoading = form.isLoading,
             isPaid = form.isPaid,
@@ -80,7 +84,12 @@ class PaymentViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PaymentUiState(gear = null, pickupMillis = pickup, returnMillis = returnDate, userBalance = 250_000)
+        initialValue = PaymentUiState(
+            gear = null,
+            pickupMillis = pickup,
+            returnMillis = returnDate,
+            userBalance = saldo.currentBalance()
+        )
     )
 
     fun onMethodSelected(methodId: Int) {

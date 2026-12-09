@@ -83,7 +83,9 @@ object SyncConflictResolver {
         "gear tidak ditemukan",
         "transisi status sewa",
         "hanya bisa ditandai selesai",
-        "tidak bisa diubah"
+        "tidak bisa diubah",
+        "saldo gearhub tidak cukup",
+        "tidak dalam status menunggu pengambilan"
     )
 
     fun parseIsoInstantMillis(isoTimestamp: String?): Long {

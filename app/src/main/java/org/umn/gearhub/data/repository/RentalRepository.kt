@@ -20,6 +20,7 @@ import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.PriceCalculator
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -47,10 +48,18 @@ class RentalRepository(
     fun observeById(id: Int): Flow<Rental?> =
         rentalDao.observeById(id).map { it?.toRental() }
 
-    /** Online-only: rentals other users made on the signed-in user's gear. */
+    /** Online-only: rentals other users made on the signed-in user's gear, including pickup PINs. */
     suspend fun fetchIncomingRentals(): Result<List<Rental>> = runCatching {
         val ownerId = authRepository.currentUserId() ?: return@runCatching emptyList()
-        remoteDataSource.fetchIncomingRentals(ownerId).map { (row, ownerView) ->
+        val rows = remoteDataSource.fetchIncomingRentals(ownerId)
+        val waitingClientIds = rows.mapNotNull { (row, _) ->
+            val status = RentalStatus.fromStringOrNull(row.status) ?: RentalStatus.MENUNGGU
+            if (status == RentalStatus.MENUNGGU) row.resolvedClientId() else null
+        }
+        val handoffs = runCatching { remoteDataSource.fetchOwnerHandoffs(waitingClientIds) }
+            .getOrDefault(emptyMap())
+        rows.map { (row, ownerView) ->
+            val clientId = row.resolvedClientId()
             row.toRental().copy(
                 depositStatus = DepositStatus.fromStringOrNull(row.depositStatus),
                 depositRefundAmount = ownerView.depositRefundAmount,
@@ -58,7 +67,8 @@ class RentalRepository(
                 renterName = ownerView.renterName,
                 ownerReview = OwnerReview.fromStringOrNull(ownerView.ownerReview),
                 pickupPhotos = ownerView.pickupPhotos,
-                returnPhotos = ownerView.returnPhotos
+                returnPhotos = ownerView.returnPhotos,
+                pickupCode = handoffs[clientId]?.pickupCode
             )
         }
     }
@@ -142,22 +152,48 @@ class RentalRepository(
 
     suspend fun markAsPickedUp(
         rentalId: Int,
-        pendingPickupPhotos: List<String> = emptyList()
+        pendingPickupPhotos: List<String> = emptyList(),
+        pickupCode: String? = null,
+        verifyOnlineNow: Boolean = false
     ): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
         if (existing.toRental().status != RentalStatus.MENUNGGU) {
             throw IllegalStateException("Sewa ini tidak dalam status menunggu pengambilan")
         }
+        val cleanCode = pickupCode?.let(PickupPinPolicy::sanitizeInput)?.takeIf { it.isNotEmpty() }
         val today = LocalDate.now()
         val currentPickup = LocalDate.parse(existing.pickupDate)
         val adjustedPickup = if (currentPickup.isAfter(today)) today else currentPickup
+
+        var verifiedRemotely = false
+        if (verifyOnlineNow && cleanCode != null && existing.serverId != null) {
+            val rpcResult = runCatching {
+                remoteDataSource.confirmPickup(existing.clientId, cleanCode, adjustedPickup.toString())
+            }
+            if (rpcResult.isSuccess) {
+                verifiedRemotely = true
+            } else {
+                val err = rpcResult.exceptionOrNull()
+                if (!PickupPinPolicy.isRpcNotDeployed(err?.message)) {
+                    throw err ?: IllegalStateException("Gagal memverifikasi kode serah-terima")
+                }
+            }
+        }
+
+        val mergedPhotos = (existing.pendingPickupPhotos + pendingPickupPhotos).distinct()
+        val nextSyncState = if (verifiedRemotely && mergedPhotos.isEmpty()) {
+            SyncState.SYNCED.name
+        } else {
+            SyncState.PENDING_UPSERT.name
+        }
         val updated = existing.copy(
             pickupDate = adjustedPickup.toString(),
             statusOverride = RentalStatus.BERLANGSUNG.name,
-            pendingPickupPhotos = (existing.pendingPickupPhotos + pendingPickupPhotos).distinct(),
+            pendingPickupPhotos = mergedPhotos,
+            pendingPickupCode = if (verifiedRemotely) null else cleanCode,
             updatedAtMillis = System.currentTimeMillis(),
-            syncState = SyncState.PENDING_UPSERT.name
+            syncState = nextSyncState
         )
         rentalDao.upsert(updated)
         if (adjustedPickup != currentPickup && existing.serverId == null) {
@@ -172,6 +208,21 @@ class RentalRepository(
                 )
             )
         }
+        if (nextSyncState != SyncState.SYNCED.name) {
+            syncScheduler.enqueueSync()
+        }
+    }
+
+    /** Attaches staged pickup photo paths after pickup succeeded (used when immediate upload failed). */
+    suspend fun queuePendingPickupPhotos(rentalId: Int, localPaths: List<String>) {
+        if (localPaths.isEmpty()) return
+        val existing = rentalDao.getById(rentalId) ?: return
+        rentalDao.upsert(
+            existing.copy(
+                pendingPickupPhotos = (existing.pendingPickupPhotos + localPaths).distinct(),
+                syncState = SyncState.PENDING_UPSERT.name
+            )
+        )
         syncScheduler.enqueueSync()
     }
 
