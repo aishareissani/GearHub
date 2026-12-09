@@ -55,7 +55,9 @@ class GearRepository(
         included: List<String>,
         availableFrom: LocalDate,
         availableUntil: LocalDate,
-        imageUris: List<Uri>
+        imageUris: List<Uri>,
+        latitude: Double? = null,
+        longitude: Double? = null
     ): Result<Gear> = runCatching {
         val stagedPaths = mediaRepository.stageImagesLocally(imageUris, prefix = "gear")
         val clientId = UUID.randomUUID().toString()
@@ -82,7 +84,9 @@ class GearRepository(
             images = stagedPaths,
             updatedAtMillis = now,
             syncState = SyncState.PENDING_UPSERT.name,
-            deleted = false
+            deleted = false,
+            latitude = latitude,
+            longitude = longitude
         )
         gearDao.upsert(entity)
         syncScheduler.enqueueSync()

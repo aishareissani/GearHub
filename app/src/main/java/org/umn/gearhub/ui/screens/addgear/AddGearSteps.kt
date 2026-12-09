@@ -27,12 +27,14 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -44,11 +46,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.ui.components.CategoryChip
 import org.umn.gearhub.util.formatDate
 import org.umn.gearhub.util.formatRupiah
 import java.time.LocalDate
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -263,9 +267,13 @@ internal fun Step3Price(
     startError: String?,
     endError: String?,
     locationError: String?,
+    coordinates: GPSLocation?,
+    isCapturingLocation: Boolean,
+    captureError: String?,
     onPickStart: () -> Unit,
     onPickEnd: () -> Unit,
-    onPickLocation: () -> Unit
+    onPickLocation: () -> Unit,
+    onUseCurrentLocation: () -> Unit
 ) {
     FormSection("Harga") {
         FormField(
@@ -314,6 +322,25 @@ internal fun Step3Price(
             error = if (attempted) locationError else null,
             onClick = { onPickLocation() }
         )
+        TextButton(onClick = onUseCurrentLocation, enabled = !isCapturingLocation) {
+            if (isCapturingLocation) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Mengambil lokasi...")
+            } else {
+                Text("Gunakan lokasi saya saat ini")
+            }
+        }
+        coordinates?.let { gps ->
+            Text(
+                "Koordinat: ${"%.5f".format(Locale.US, gps.latitude)}, " +
+                    "${"%.5f".format(Locale.US, gps.longitude)} " +
+                    "(±${"%.0f".format(Locale.US, gps.accuracy)} m)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        ErrorText(captureError)
     }
 }
 

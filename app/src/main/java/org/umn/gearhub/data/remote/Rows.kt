@@ -38,7 +38,9 @@ data class GearRow(
     @SerialName("available_until") val availableUntil: String,
     val images: List<String>,
     @SerialName("updated_at") val updatedAt: String? = null,
-    val deleted: Boolean = false
+    val deleted: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     fun resolvedClientId(): String {
         if (!clientId.isNullOrBlank()) return clientId
@@ -66,7 +68,9 @@ data class GearRow(
         clientId = resolvedClientId(),
         rawImages = images,
         syncState = SyncState.SYNCED,
-        updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt)
+        updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
+        latitude = latitude,
+        longitude = longitude
     )
 
     fun toEntity(existingLocalId: Int? = null): GearEntity {
@@ -92,7 +96,9 @@ data class GearRow(
             images = images,
             updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
             syncState = SyncState.SYNCED.name,
-            deleted = deleted
+            deleted = deleted,
+            latitude = latitude,
+            longitude = longitude
         )
     }
 
@@ -116,7 +122,9 @@ data class GearRow(
             availableUntil = entity.availableUntil,
             images = resolvedImages,
             updatedAt = SyncConflictResolver.formatIsoInstant(entity.updatedAtMillis),
-            deleted = entity.deleted
+            deleted = entity.deleted,
+            latitude = entity.latitude,
+            longitude = entity.longitude
         )
     }
 }

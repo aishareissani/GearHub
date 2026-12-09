@@ -1,5 +1,7 @@
 package org.umn.gearhub.ui.screens.addgear
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -43,15 +45,25 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.AddGearValidator
+import org.umn.gearhub.util.getLocation
+import org.umn.gearhub.util.nearestAreaName
 import java.time.LocalDate
+
+private val LOCATION_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION
+)
 
 @Composable
 fun AddGearScreen(
@@ -75,6 +87,9 @@ fun AddGearScreen(
     ) -> Unit,
     onConsumePublished: () -> Unit,
     onPublished: (gearId: Int) -> Unit,
+    onStartLocationCapture: () -> Unit,
+    onLocationCaptured: (GPSLocation) -> Unit,
+    onLocationCaptureFailed: (String) -> Unit,
     modifier: Modifier = Modifier,
     onHome: () -> Unit = onBack
 ) {
@@ -98,6 +113,9 @@ fun AddGearScreen(
             ownerName = ownerName,
             onBack = onBack,
             onPublish = onPublish,
+            onStartLocationCapture = onStartLocationCapture,
+            onLocationCaptured = onLocationCaptured,
+            onLocationCaptureFailed = onLocationCaptureFailed,
             modifier = modifier
         )
     }
@@ -170,6 +188,9 @@ private fun AddGearWizard(
     uiState: AddGearUiState,
     ownerName: String,
     onBack: () -> Unit,
+    onStartLocationCapture: () -> Unit,
+    onLocationCaptured: (GPSLocation) -> Unit,
+    onLocationCaptureFailed: (String) -> Unit,
     onPublish: (
         name: String,
         category: GearCategory,
@@ -234,6 +255,38 @@ private fun AddGearWizard(
         else -> null
     }
     val locationError = AddGearValidator.validateLocation(location)
+
+    val context = LocalContext.current
+    val captureCurrentLocation = {
+        onStartLocationCapture()
+        getLocation(
+            context,
+            onSuccess = { gps ->
+                onLocationCaptured(gps)
+                location = nearestAreaName(gps).ifEmpty { location }
+            },
+            onError = onLocationCaptureFailed
+        )
+    }
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.any { it }) {
+            captureCurrentLocation()
+        } else {
+            onLocationCaptureFailed("Izin lokasi belum diberikan")
+        }
+    }
+    val onUseCurrentLocation = {
+        val hasPermission = LOCATION_PERMISSIONS.any {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (hasPermission) {
+            captureCurrentLocation()
+        } else {
+            locationPermissionLauncher.launch(LOCATION_PERMISSIONS)
+        }
+    }
 
     val specsValid = specs.isNotEmpty() && specs.all { it.name.isNotBlank() && it.desc.isNotBlank() }
     val accessoriesValid = accessories.isNotEmpty() && accessories.all { it.isNotBlank() }
@@ -304,9 +357,13 @@ private fun AddGearWizard(
                         startError = startError,
                         endError = endError,
                         locationError = locationError,
+                        coordinates = uiState.capturedLocation,
+                        isCapturingLocation = uiState.isCapturingLocation,
+                        captureError = uiState.locationError,
                         onPickStart = { datePickerTarget = 1 },
                         onPickEnd = { datePickerTarget = 2 },
-                        onPickLocation = { showLocationSheet = true }
+                        onPickLocation = { showLocationSheet = true },
+                        onUseCurrentLocation = onUseCurrentLocation
                     )
                     4 -> Step4Review(
                         imageUris = imageUris,
@@ -422,7 +479,10 @@ private fun AddGearScreenPreview() {
             onBack = {},
             onPublish = { _, _, _, _, _, _, _, _, _, _, _ -> },
             onConsumePublished = {},
-            onPublished = {}
+            onPublished = {},
+            onStartLocationCapture = {},
+            onLocationCaptured = {},
+            onLocationCaptureFailed = {}
         )
     }
 }

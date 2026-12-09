@@ -62,12 +62,21 @@ fun getLocation(
     }
 }
 
-fun distanceKmBetween(from: GPSLocation, gear: Gear): Double {
-    val target = if (gear.latitude != 0.0 || gear.longitude != 0.0) {
-        Pair(gear.latitude, gear.longitude)
+/**
+ * Owner's real pickup coordinate when stored, otherwise the area centroid. Null when neither is known.
+ */
+fun gearTargetCoordinate(gear: Gear): Pair<Double, Double>? {
+    val latitude = gear.latitude
+    val longitude = gear.longitude
+    return if (latitude != null && longitude != null) {
+        Pair(latitude, longitude)
     } else {
         DummyAreas.coordinateOf(gear.location)
-    } ?: return gear.distanceKm
+    }
+}
+
+fun distanceKmBetween(from: GPSLocation, gear: Gear): Double {
+    val target = gearTargetCoordinate(gear) ?: return gear.distanceKm
     val result = FloatArray(1)
     Location.distanceBetween(
         from.latitude, from.longitude,
