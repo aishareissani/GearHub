@@ -31,6 +31,17 @@ enum class DepositStatus(val label: String) {
     }
 }
 
+/** Owner's decision on the renter's return report; null for rentals returned before owner review existed. */
+enum class OwnerReview {
+    PENDING,
+    APPROVED,
+    DISPUTED;
+
+    companion object {
+        fun fromStringOrNull(value: String?): OwnerReview? = entries.firstOrNull { it.name == value }
+    }
+}
+
 data class Rental(
     val id: Int,
     val gearId: Int,
@@ -42,7 +53,11 @@ data class Rental(
     val syncState: SyncState = SyncState.SYNCED,
     val updatedAtMillis: Long = 0L,
     val depositStatus: DepositStatus? = null,
-    val returnNotes: String? = null
+    val returnNotes: String? = null,
+    /** Only set on rentals of the signed-in user's gear (owner view); filled server-side. */
+    val renterName: String? = null,
+    /** Only set in the owner view; filled server-side. */
+    val ownerReview: OwnerReview? = null
 ) {
     val status: RentalStatus
         get() {

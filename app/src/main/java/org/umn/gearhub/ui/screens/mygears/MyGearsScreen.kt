@@ -46,6 +46,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.ui.components.GearHubRefreshBox
+import org.umn.gearhub.ui.components.RefreshableEmptyState
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.GearCard
 import org.umn.gearhub.ui.components.GearHubHeader
@@ -70,7 +72,8 @@ fun MyGearsScreen(
     ) -> Unit,
     onDeleteGear: (clientId: String) -> Unit,
     onClearMessages: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRefresh: () -> Unit = {}
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var editingGear by remember { mutableStateOf<Gear?>(null) }
@@ -98,93 +101,97 @@ fun MyGearsScreen(
             }
         }
     ) { innerPadding ->
-        if (uiState.gears.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        GearHubRefreshBox(
+            syncState = uiState.syncState,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (uiState.gears.isEmpty()) {
+                RefreshableEmptyState(
+                    Modifier
+                        .padding(innerPadding)
+                        .padding(24.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        EmptyStateView(
+                            title = "Belum ada gear yang kamu sewakan",
+                            subtitle = "Tambahkan gear kamu agar bisa disewa oleh pengguna lain.",
+                            icon = Icons.Outlined.Inventory2
+                        )
+                        PrimaryButton(
+                            text = "Tambah gear sekarang",
+                            onClick = onAddGearClick
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                    contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    EmptyStateView(
-                        title = "Belum ada gear yang kamu sewakan",
-                        subtitle = "Tambahkan gear kamu agar bisa disewa oleh pengguna lain.",
-                        icon = Icons.Outlined.Inventory2
-                    )
-                    PrimaryButton(
-                        text = "Tambah gear sekarang",
-                        onClick = onAddGearClick
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                items(uiState.gears, key = { it.clientId.ifBlank { it.id.toString() } }) { gear ->
-                    Column(
-                        modifier = Modifier.animateItem(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GearCard(
-                            gear = gear,
-                            onClick = { onGearClick(gear.id) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    items(uiState.gears, key = { it.clientId.ifBlank { it.id.toString() } }) { gear ->
+                        Column(
+                            modifier = Modifier.animateItem(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (gear.isPendingSync) {
-                                Surface(
-                                    shape = PillShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            GearCard(
+                                gear = gear,
+                                onClick = { onGearClick(gear.id) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (gear.isPendingSync) {
+                                    Surface(
+                                        shape = PillShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                                     ) {
-                                        Icon(
-                                            Icons.Outlined.Schedule,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text("Belum tersinkron", style = MaterialTheme.typography.labelSmall)
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Schedule,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text("Belum tersinkron", style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
                                 }
-                            }
-                            Spacer(Modifier.weight(1f))
-                            OutlinedButton(
-                                onClick = { editingGear = gear },
-                                shape = MaterialTheme.shapes.medium,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Edit", style = MaterialTheme.typography.labelLarge)
-                            }
-                            OutlinedButton(
-                                onClick = { deletingGear = gear },
-                                shape = MaterialTheme.shapes.medium,
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Hapus", style = MaterialTheme.typography.labelLarge)
+                                Spacer(Modifier.weight(1f))
+                                OutlinedButton(
+                                    onClick = { editingGear = gear },
+                                    shape = MaterialTheme.shapes.medium,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Edit", style = MaterialTheme.typography.labelLarge)
+                                }
+                                OutlinedButton(
+                                    onClick = { deletingGear = gear },
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Hapus", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                     }

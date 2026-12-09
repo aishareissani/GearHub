@@ -10,9 +10,11 @@ import org.umn.gearhub.data.local.GearDao
 import org.umn.gearhub.data.local.RentalDao
 import org.umn.gearhub.data.local.RentalEntity
 import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.OwnerReview
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.SyncState
+import org.umn.gearhub.data.remote.SupabaseRemoteDataSource
 import org.umn.gearhub.data.sync.DeleteAction
 import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.data.sync.SyncScheduler
@@ -31,7 +33,8 @@ class RentalRepository(
     private val bookingDao: BookingDao,
     private val gearDao: GearDao,
     private val authRepository: AuthRepository,
-    private val syncScheduler: SyncScheduler
+    private val syncScheduler: SyncScheduler,
+    private val remoteDataSource: SupabaseRemoteDataSource
 ) {
     /** Serializes deposit refunds so a rental is never refunded twice. */
     private val depositMutex = Mutex()
@@ -41,6 +44,24 @@ class RentalRepository(
 
     fun observeById(id: Int): Flow<Rental?> =
         rentalDao.observeById(id).map { it?.toRental() }
+
+    /** Online-only: rentals other users made on the signed-in user's gear. */
+    suspend fun fetchIncomingRentals(): Result<List<Rental>> = runCatching {
+        val ownerId = authRepository.currentUserId() ?: return@runCatching emptyList()
+        remoteDataSource.fetchIncomingRentals(ownerId).map { (row, ownerView) ->
+            row.toRental().copy(
+                depositStatus = DepositStatus.fromStringOrNull(row.depositStatus),
+                returnNotes = row.returnNotes,
+                renterName = ownerView.renterName,
+                ownerReview = OwnerReview.fromStringOrNull(ownerView.ownerReview)
+            )
+        }
+    }
+
+    /** Online-only: the owner approves or disputes a returned rental's deposit settlement. */
+    suspend fun reviewReturn(clientId: String, approve: Boolean, note: String? = null): Result<Unit> = runCatching {
+        remoteDataSource.reviewReturn(clientId, approve, note?.trim()?.takeIf { it.isNotEmpty() })
+    }
 
     suspend fun createRental(
         gearId: Int,
@@ -54,22 +75,26 @@ class RentalRepository(
         }
 
         val gear = gearDao.getById(gearId)
+        val renterId = authRepository.currentUserId()
+        if (renterId != null && gear?.ownerId == renterId) {
+            throw IllegalStateException("Kamu tidak bisa menyewa gear milikmu sendiri")
+        }
         val clientId = UUID.randomUUID().toString()
         val nextNegativeId = minOf(0, rentalDao.minLocalId() ?: 0) - 1
         val now = System.currentTimeMillis()
-        val initialStatus = if (LocalDate.now().isBefore(pickup)) RentalStatus.MENUNGGU else RentalStatus.BERLANGSUNG
 
         val entity = RentalEntity(
             clientId = clientId,
             localId = nextNegativeId,
             serverId = null,
-            userId = authRepository.currentUserId(),
+            userId = renterId,
             gearId = gear?.stableId ?: gearId,
             gearClientId = gear?.clientId,
             pickupDate = pickup.toString(),
             returnDate = returnDate.toString(),
             paymentMethodId = methodId,
-            statusOverride = initialStatus.name,
+            // Every rental starts waiting for pickup; the pickup condition check moves it to BERLANGSUNG.
+            statusOverride = RentalStatus.MENUNGGU.name,
             updatedAtMillis = now,
             syncState = SyncState.PENDING_UPSERT.name,
             deleted = false

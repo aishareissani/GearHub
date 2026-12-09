@@ -2,6 +2,9 @@ package org.umn.gearhub.data.remote
 
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 
@@ -16,6 +19,36 @@ class SupabaseRemoteDataSource(
         client.from("gears")
             .select { order("id", Order.ASCENDING) }
             .decodeList()
+
+    /**
+     * Rentals other users made on gear owned by [ownerId]. RLS ("owners read rentals of their gear")
+     * limits visible rows to the caller's own rentals plus rentals of their gear, so excluding the
+     * caller's own rows leaves only incoming rentals.
+     */
+    suspend fun fetchIncomingRentals(ownerId: String): List<Pair<RentalRow, OwnerViewRow>> {
+        val result = client.from("rentals")
+            .select {
+                filter {
+                    neq("user_id", ownerId)
+                    eq("deleted", false)
+                }
+                order("pickup_date", Order.DESCENDING)
+            }
+        // Server-owned columns are decoded separately so RentalRow, which the app also upserts, never sends them.
+        return result.decodeList<RentalRow>().zip(result.decodeList<OwnerViewRow>())
+    }
+
+    /** Owner approves or disputes the renter's return report (RPC checks ownership server-side). */
+    suspend fun reviewReturn(clientId: String, approve: Boolean, note: String?) {
+        client.postgrest.rpc(
+            "owner_review_return",
+            buildJsonObject {
+                put("p_client_id", clientId)
+                put("p_approve", approve)
+                put("p_note", note)
+            }
+        )
+    }
 
     /** Idempotent upsert keyed on client_id to prevent duplicates across repeated sync retries. */
     suspend fun upsertGear(row: GearRow): GearRow =
