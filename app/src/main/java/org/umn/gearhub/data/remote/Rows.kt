@@ -8,9 +8,11 @@ import org.umn.gearhub.data.local.RentalEntity
 import org.umn.gearhub.data.model.Booking
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
+import org.umn.gearhub.data.model.LedgerEntryType
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.SyncState
+import org.umn.gearhub.data.model.WalletLedgerEntry
 import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.util.resolveGearImageSource
 import java.time.LocalDate
@@ -147,6 +149,30 @@ data class OwnerViewRow(
 )
 
 @Serializable
+data class RentalHandoffRow(
+    @SerialName("rental_client_id") val rentalClientId: String,
+    @SerialName("pickup_code") val pickupCode: String,
+    @SerialName("verified_at") val verifiedAt: String? = null
+)
+
+@Serializable
+data class LedgerEntryRow(
+    val id: Long,
+    @SerialName("entry_type") val entryType: String,
+    val amount: Int,
+    val note: String? = null,
+    @SerialName("created_at") val createdAt: String
+) {
+    fun toModel(): WalletLedgerEntry = WalletLedgerEntry(
+        id = id,
+        entryType = LedgerEntryType.fromString(entryType),
+        amount = amount,
+        note = note,
+        createdAt = createdAt
+    )
+}
+
+@Serializable
 data class RentalRow(
     val id: Int? = null,
     @SerialName("client_id") val clientId: String? = null,
@@ -187,6 +213,7 @@ data class RentalRow(
         paidAmount: Int? = null,
         pendingPickupPhotos: List<String> = emptyList(),
         pendingReturnPhotos: List<String> = emptyList(),
+        pendingPickupCode: String? = null,
         syncState: SyncState = SyncState.SYNCED
     ): RentalEntity {
         val serverId = requireNotNull(id) { "rentals row without id" }
@@ -208,6 +235,7 @@ data class RentalRow(
             ownerReview = ownerReview,
             pendingPickupPhotos = pendingPickupPhotos,
             pendingReturnPhotos = pendingReturnPhotos,
+            pendingPickupCode = pendingPickupCode,
             updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
             syncState = syncState.name,
             deleted = deleted

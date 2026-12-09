@@ -13,6 +13,7 @@ import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.repository.WalletRepository
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.OwnerEarnings
@@ -54,7 +55,8 @@ class ActivityViewModel(
     private val gearRepository: GearRepository,
     private val syncScheduler: SyncScheduler,
     private val saldo: SaldoStore,
-    private val seenIncoming: SeenIncomingRentalsStore
+    private val seenIncoming: SeenIncomingRentalsStore,
+    private val walletRepository: WalletRepository
 ) : ViewModel() {
 
     private val feedbackMessage = MutableStateFlow<String?>(null)
@@ -94,8 +96,14 @@ class ActivityViewModel(
         viewModelScope.launch {
             rentalRepository.expireUnclaimed()
                 .onSuccess { cancelledIds ->
+                    val serverLedger = walletRepository.isServerLedgerActive()
                     val creditedCount = cancelledIds.count { clientId ->
-                        saldo.creditOnce("cancel_refund_$clientId", PriceCalculator.DEPOSIT) != null
+                        val key = "cancel_refund_$clientId"
+                        if (serverLedger) saldo.markSettledOnce(key)
+                        else saldo.creditOnce(key, PriceCalculator.DEPOSIT) != null
+                    }
+                    if (serverLedger && cancelledIds.isNotEmpty()) {
+                        walletRepository.refreshBalance()
                     }
                     if (creditedCount > 0) {
                         feedbackMessage.value = "$creditedCount sewa tidak diambil sampai tanggal kembali dan dibatalkan otomatis. " +
@@ -159,8 +167,12 @@ class ActivityViewModel(
         }
     }
 
-    /** Idempotently credits completed & confirmed owner rental income into Saldo GearHub. */
+    /**
+     * Refreshes the owner's balance from the server wallet ledger when available; falls back to
+     * idempotent local Saldo crediting on builds where the ledger migration is not yet applied.
+     */
     private suspend fun settleOwnerPayouts(rentals: List<Rental>) {
+        if (walletRepository.refreshBalance().isSuccess || walletRepository.isServerLedgerActive()) return
         val settled = rentals.filter(OwnerEarningsCalculator::isSettledForOwner)
         if (settled.isEmpty()) return
         val gearsById = gearRepository.observeAll().first().associateBy { it.id }
@@ -176,7 +188,13 @@ class ActivityViewModel(
             errorMessage.value = null
             rentalRepository.cancelRental(rentalId)
                 .onSuccess { clientId ->
-                    saldo.creditOnce("cancel_refund_$clientId", PriceCalculator.DEPOSIT)
+                    val key = "cancel_refund_$clientId"
+                    if (walletRepository.isServerLedgerActive()) {
+                        saldo.markSettledOnce(key)
+                        walletRepository.refreshBalance()
+                    } else {
+                        saldo.creditOnce(key, PriceCalculator.DEPOSIT)
+                    }
                     feedbackMessage.value = "Sewa dibatalkan. Deposit ${formatRupiah(PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
                 }
                 .onFailure { err -> errorMessage.value = err.message ?: "Gagal membatalkan sewa" }

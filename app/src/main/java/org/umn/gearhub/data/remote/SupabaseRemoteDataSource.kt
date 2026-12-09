@@ -75,6 +75,47 @@ class SupabaseRemoteDataSource(
         )
     }
 
+    /**
+     * Renter verifies the owner's 6-digit pickup PIN via SECURITY DEFINER RPC to begin the rental.
+     * The RPC returns a rejection message (instead of raising) for wrong or rate-limited PINs so the
+     * server's failed-attempt counter persists; that message is rethrown here.
+     */
+    suspend fun confirmPickup(clientId: String, pickupCode: String, pickupDate: String) {
+        val rejection: String? = client.postgrest.rpc(
+            "confirm_rental_pickup",
+            buildJsonObject {
+                put("p_client_id", clientId)
+                put("p_pickup_code", pickupCode)
+                put("p_pickup_date", pickupDate)
+            }
+        ).decodeAs()
+        if (rejection != null) throw IllegalStateException(rejection)
+    }
+
+    /** Owner-only query for bilateral 6-digit pickup PINs; RLS blocks renters from reading this table. */
+    suspend fun fetchOwnerHandoffs(rentalClientIds: List<String>): Map<String, RentalHandoffRow> {
+        if (rentalClientIds.isEmpty()) return emptyMap()
+        return client.from("rental_handoffs")
+            .select {
+                filter { isIn("rental_client_id", rentalClientIds) }
+            }
+            .decodeList<RentalHandoffRow>()
+            .associateBy { it.rentalClientId }
+    }
+
+    /** Authoritative server-side Saldo GearHub computed from append-only public.ledger_entries. */
+    suspend fun fetchWalletBalance(): Int =
+        client.postgrest.rpc("get_wallet_balance").decodeAs()
+
+    /** Recent append-only ledger entries for the signed-in user (newest first). */
+    suspend fun fetchLedgerEntries(limit: Long = 30L): List<LedgerEntryRow> =
+        client.from("ledger_entries")
+            .select {
+                order("created_at", Order.DESCENDING)
+                limit(limit)
+            }
+            .decodeList()
+
     /** Idempotent upsert keyed on client_id to prevent duplicates across repeated sync retries. */
     suspend fun upsertGear(row: GearRow): GearRow =
         client.from("gears")

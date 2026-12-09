@@ -12,8 +12,10 @@ import org.umn.gearhub.data.repository.BookingRepository
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.MediaRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.repository.WalletRepository
 import org.umn.gearhub.data.sync.ConnectivityObserver
 import org.umn.gearhub.data.sync.SyncManager
+import org.umn.gearhub.util.SaldoStore
 
 /**
  * Simple manual dependency-injection container owned by [org.umn.gearhub.GearHubApp].
@@ -47,6 +49,15 @@ class AppContainer(context: Context) {
 
     val bookingRepository: BookingRepository = BookingRepository(
         bookingDao = database.bookingDao()
+    )
+
+    val saldoStore: SaldoStore = SaldoStore(appContext)
+
+    val walletRepository: WalletRepository = WalletRepository(
+        remoteDataSource = remoteDataSource,
+        rentalDao = database.rentalDao(),
+        authRepository = authRepository,
+        saldoStore = saldoStore
     )
 
     val rentalRepository: RentalRepository = RentalRepository(

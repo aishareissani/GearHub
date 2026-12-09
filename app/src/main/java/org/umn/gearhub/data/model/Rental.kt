@@ -62,7 +62,11 @@ data class Rental(
     val ownerReview: OwnerReview? = null,
     /** Condition photo URLs, only set in the owner view. */
     val pickupPhotos: List<String> = emptyList(),
-    val returnPhotos: List<String> = emptyList()
+    val returnPhotos: List<String> = emptyList(),
+    /** Owner-only 6-digit bilateral handoff PIN fetched from rental_handoffs. */
+    val pickupCode: String? = null,
+    /** Renter-entered 6-digit PIN waiting to be verified when offline sync runs. */
+    val pendingPickupCode: String? = null
 ) {
     val status: RentalStatus
         get() {

@@ -105,6 +105,8 @@ class SyncConflictResolverTest {
         assertTrue(SyncConflictResolver.isPermanentRentalRejection("Tanggal sewa di luar jadwal ketersediaan gear"))
         assertTrue(SyncConflictResolver.isPermanentRentalRejection("Transisi status sewa dari MENUNGGU ke SELESAI tidak diizinkan"))
         assertTrue(SyncConflictResolver.isPermanentRentalRejection("Sewa yang sedang berlangsung hanya bisa ditandai selesai"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Saldo GearHub tidak cukup untuk menyewa gear ini"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Sewa ini tidak dalam status menunggu pengambilan"))
         assertFalse(SyncConflictResolver.isPermanentRentalRejection("Unable to resolve host"))
         assertFalse(SyncConflictResolver.isPermanentRentalRejection("SocketTimeoutException"))
         assertFalse(SyncConflictResolver.isPermanentRentalRejection(null))

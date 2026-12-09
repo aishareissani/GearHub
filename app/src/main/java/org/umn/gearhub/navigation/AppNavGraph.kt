@@ -10,6 +10,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,6 @@ import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
 import org.umn.gearhub.util.DepositPolicy
-import org.umn.gearhub.util.SaldoStore
 import org.umn.gearhub.ui.animation.LocalSharedTransitionScope
 import org.umn.gearhub.ui.animation.ProvideNavAnimatedScope
 import org.umn.gearhub.ui.components.BottomNavBar
@@ -304,7 +304,15 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     val pickup = args?.getLong("pickup") ?: 0L
                     val returnDate = args?.getLong("returnDate") ?: 0L
                     val paymentViewModel = gearHubViewModel(key = "payment_${gearId}_${pickup}_$returnDate") { c ->
-                        PaymentViewModel(c.context.applicationContext as android.app.Application, gearId, pickup, returnDate, c.gearRepository, c.rentalRepository)
+                        PaymentViewModel(
+                            c.context.applicationContext as android.app.Application,
+                            gearId,
+                            pickup,
+                            returnDate,
+                            c.gearRepository,
+                            c.rentalRepository,
+                            c.walletRepository
+                        )
                     }
                     PaymentScreen(
                         viewModel = paymentViewModel,
@@ -328,8 +336,9 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             c.rentalRepository,
                             c.gearRepository,
                             c.syncManager,
-                            SaldoStore(c.context),
-                            SeenIncomingRentalsStore(c.context)
+                            c.saldoStore,
+                            SeenIncomingRentalsStore(c.context),
+                            c.walletRepository
                         )
                     }
                     val activityUiState by activityViewModel.uiState.collectAsState()
@@ -365,7 +374,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             rentalRepository = c.rentalRepository,
                             gearRepository = c.gearRepository,
                             mediaRepository = c.mediaRepository,
-                            syncScheduler = c.syncManager
+                            syncScheduler = c.syncManager,
+                            walletRepository = c.walletRepository
                         )
                     }
                     val conditionUiState by conditionViewModel.uiState.collectAsState()
@@ -396,8 +406,20 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 composable(Routes.PROFILE) {
                     val rentalsFlow = remember { container.rentalRepository.observeAll() }
                     val rentals by rentalsFlow.collectAsState(initial = emptyList())
+                    val balanceVersion by container.walletRepository.balanceVersion.collectAsState()
+                    val walletBalance = remember(currentUser?.email, balanceVersion) {
+                        container.walletRepository.cachedBalance()
+                    }
+                    LaunchedEffect(currentUser?.email) {
+                        container.walletRepository.refreshBalance()
+                    }
                     ProfileScreen(
                         heldDeposit = DepositPolicy.heldAmount(rentals),
+                        walletBalance = walletBalance,
+                        onLoadLedger = {
+                            container.walletRepository.refreshBalance()
+                            container.walletRepository.fetchLedgerEntries()
+                        },
                         currentUser = currentUser,
                         isVerified = isVerified,
                         syncState = syncState,

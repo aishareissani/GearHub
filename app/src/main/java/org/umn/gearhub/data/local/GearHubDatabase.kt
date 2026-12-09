@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RentalEntity::class,
         BookingEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(StringListConverters::class)
@@ -64,12 +64,28 @@ abstract class GearHubDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds offline bilateral pickup PIN queue column to rentals.
+         */
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = mutableSetOf<String>()
+                db.query("PRAGMA table_info(rentals)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) existing += cursor.getString(nameIndex)
+                }
+                if ("pendingPickupCode" !in existing) {
+                    db.execSQL("ALTER TABLE rentals ADD COLUMN pendingPickupCode TEXT")
+                }
+            }
+        }
+
         fun create(context: Context): GearHubDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 GearHubDatabase::class.java,
                 DB_NAME
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

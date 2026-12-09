@@ -16,6 +16,7 @@ import org.umn.gearhub.data.remote.RentalRow
 import org.umn.gearhub.data.repository.ConditionPhotoStage
 import org.umn.gearhub.util.DepositNotifier
 import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.SaldoStore
 import org.umn.gearhub.util.formatRupiah
@@ -72,7 +73,8 @@ class SyncWorker(
 
         return try {
             val currentUserId = auth.currentUserId()
-            val saldoStore = SaldoStore(applicationContext)
+            val saldoStore = container.saldoStore
+            val walletRepository = container.walletRepository
             var hadPendingPhotoFailure = false
 
             pushPendingGears(gearDao, rentalDao, bookingDao, remote, media, currentUserId)
@@ -84,6 +86,7 @@ class SyncWorker(
             pullBookings(bookingDao, remote)
             if (currentUserId != null) {
                 pullRentals(rentalDao, gearDao, remote, saldoStore, currentUserId)
+                walletRepository.refreshBalance()
             }
 
             if (hadPendingPhotoFailure) {
@@ -160,6 +163,46 @@ class SyncWorker(
             when (SyncConflictResolver.planPush(state, entity.serverId, entity.deleted)) {
                 PushOperation.UPSERT -> {
                     val gearServerId = resolveGearServerId(entity, gearDao) ?: continue
+
+                    // If an offline pickup queued a 6-digit handoff PIN for an already-synced rental,
+                    // verify it via confirm_rental_pickup RPC before running the normal upsert.
+                    var pinVerifiedThisRun = false
+                    val queuedPin = entity.pendingPickupCode
+                    if (entity.serverId != null && !queuedPin.isNullOrBlank()) {
+                        val pinResult = runCatching {
+                            remote.confirmPickup(entity.clientId, queuedPin, entity.pickupDate)
+                        }
+                        if (pinResult.isSuccess) {
+                            pinVerifiedThisRun = true
+                        } else {
+                            val pinErr = pinResult.exceptionOrNull()
+                            if (PickupPinPolicy.isWrongPinError(pinErr?.message)) {
+                                revertWrongOfflinePickupPin(db, entity, gearDao, rentalDao)
+                                continue
+                            }
+                            if (SyncConflictResolver.isPermanentRentalRejection(pinErr?.message)) {
+                                // Rental is no longer MENUNGGU on server (e.g., cancelled/expired); clear local PIN and let pullRentals reconcile.
+                                db.withTransaction {
+                                    val latest = rentalDao.getByClientId(entity.clientId)
+                                    if (latest != null && latest.updatedAtMillis == entity.updatedAtMillis) {
+                                        rentalDao.upsert(
+                                            latest.copy(
+                                                pendingPickupCode = null,
+                                                pendingPickupPhotos = emptyList(),
+                                                syncState = SyncState.SYNCED.name
+                                            )
+                                        )
+                                    }
+                                }
+                                continue
+                            }
+                            if (!PickupPinPolicy.isRpcNotDeployed(pinErr?.message)) {
+                                throw pinErr ?: IllegalStateException("Gagal memverifikasi kode serah-terima")
+                            }
+                            pinVerifiedThisRun = true
+                        }
+                    }
+
                     val row = RentalRow.fromEntity(entity, gearServerId, currentUserId)
                     val upsertResult = runCatching { remote.upsertRental(row) }
                     if (upsertResult.isFailure) {
@@ -168,12 +211,20 @@ class SyncWorker(
                             compensateRejectedOfflineBooking(entity, gearDao, rentalDao, bookingDao, saldoStore, err?.message)
                             continue
                         }
-                        if (entity.serverId != null && SyncConflictResolver.isPermanentRentalRejection(err?.message)) {
+                        if (entity.serverId != null &&
+                            (SyncConflictResolver.isPermanentRentalRejection(err?.message) ||
+                                PickupPinPolicy.isWrongPinError(err?.message))
+                        ) {
                             // Server rejected an illegal/stale local edit; let pullRentals reconcile authoritative state.
                             db.withTransaction {
                                 val latest = rentalDao.getByClientId(entity.clientId)
                                 if (latest != null && latest.updatedAtMillis == entity.updatedAtMillis) {
-                                    rentalDao.upsert(latest.copy(syncState = SyncState.SYNCED.name))
+                                    rentalDao.upsert(
+                                        latest.copy(
+                                            pendingPickupCode = null,
+                                            syncState = SyncState.SYNCED.name
+                                        )
+                                    )
                                 }
                             }
                             continue
@@ -205,8 +256,17 @@ class SyncWorker(
                         val latest = rentalDao.getByClientId(entity.clientId) ?: return@withTransaction
                         val remainingPickup = latest.pendingPickupPhotos.filterNot { it in uploadedPickupSet }
                         val remainingReturn = latest.pendingReturnPhotos.filterNot { it in uploadedReturnSet }
+                        val remainingPin = if (pinVerifiedThisRun && latest.pendingPickupCode == queuedPin) {
+                            null
+                        } else {
+                            latest.pendingPickupCode
+                        }
                         val hasConcurrentLocalEdit = latest.updatedAtMillis > entity.updatedAtMillis
-                        val nextSyncState = if (!hasConcurrentLocalEdit && remainingPickup.isEmpty() && remainingReturn.isEmpty()) {
+                        val nextSyncState = if (!hasConcurrentLocalEdit &&
+                            remainingPickup.isEmpty() &&
+                            remainingReturn.isEmpty() &&
+                            remainingPin == null
+                        ) {
                             SyncState.SYNCED.name
                         } else {
                             SyncState.PENDING_UPSERT.name
@@ -220,6 +280,7 @@ class SyncWorker(
                                 depositRefundAmount = serverMeta.depositRefundAmount ?: latest.depositRefundAmount,
                                 pendingPickupPhotos = remainingPickup,
                                 pendingReturnPhotos = remainingReturn,
+                                pendingPickupCode = remainingPin,
                                 syncState = nextSyncState
                             )
                         } else {
@@ -234,6 +295,7 @@ class SyncWorker(
                                 ownerReview = serverMeta.ownerReview ?: latest.ownerReview,
                                 pendingPickupPhotos = remainingPickup,
                                 pendingReturnPhotos = remainingReturn,
+                                pendingPickupCode = remainingPin,
                                 updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(saved.updatedAt)
                                     .takeIf { it > 0L } ?: latest.updatedAtMillis,
                                 syncState = nextSyncState
@@ -261,6 +323,38 @@ class SyncWorker(
             }
         }
         return hadPhotoUploadFailure
+    }
+
+    private suspend fun revertWrongOfflinePickupPin(
+        db: org.umn.gearhub.data.local.GearHubDatabase,
+        entity: RentalEntity,
+        gearDao: org.umn.gearhub.data.local.GearDao,
+        rentalDao: org.umn.gearhub.data.local.RentalDao
+    ) {
+        val gearName = gearDao.getById(entity.gearId)?.name ?: "gear"
+        db.withTransaction {
+            val latest = rentalDao.getByClientId(entity.clientId) ?: return@withTransaction
+            if (latest.updatedAtMillis != entity.updatedAtMillis) return@withTransaction
+            rentalDao.upsert(
+                latest.copy(
+                    statusOverride = RentalStatus.MENUNGGU.name,
+                    depositStatus = null,
+                    depositRefundAmount = null,
+                    returnNotes = null,
+                    ownerReview = null,
+                    pendingPickupCode = null,
+                    pendingPickupPhotos = emptyList(),
+                    pendingReturnPhotos = emptyList(),
+                    syncState = SyncState.SYNCED.name
+                )
+            )
+        }
+        DepositNotifier.notify(
+            applicationContext,
+            entity.stableId,
+            "Kode serah-terima tidak cocok",
+            "Kode 6 digit untuk $gearName ditolak server. Ulangi cek kondisi pengambilan dengan kode dari pemilik."
+        )
     }
 
     private suspend fun uploadPendingPhotos(
@@ -431,8 +525,9 @@ class SyncWorker(
                         rentalDao.hardDeleteByClientId(clientId)
                         null
                     } else {
-                        val hasQueuedPhotos = local.pendingPickupPhotos.isNotEmpty() ||
-                            local.pendingReturnPhotos.isNotEmpty()
+                        val hasQueuedWork = local.pendingPickupPhotos.isNotEmpty() ||
+                            local.pendingReturnPhotos.isNotEmpty() ||
+                            !local.pendingPickupCode.isNullOrBlank()
                         row.toEntity(
                             existingLocalId = local.localId,
                             gearClientId = local.gearClientId,
@@ -441,7 +536,8 @@ class SyncWorker(
                             paidAmount = local.paidAmount,
                             pendingPickupPhotos = local.pendingPickupPhotos,
                             pendingReturnPhotos = local.pendingReturnPhotos,
-                            syncState = if (hasQueuedPhotos) SyncState.PENDING_UPSERT else SyncState.SYNCED
+                            pendingPickupCode = local.pendingPickupCode,
+                            syncState = if (hasQueuedWork) SyncState.PENDING_UPSERT else SyncState.SYNCED
                         )
                     }
                 } else null
@@ -482,8 +578,13 @@ class SyncWorker(
         ) {
             val refund = DepositPolicy.releasableRefundAmount(rental)
             if (refund > 0) {
-                val credited = saldoStore.creditOnce("deposit_refund_${rental.clientId}", refund)
-                if (credited != null) {
+                val key = "deposit_refund_${rental.clientId}"
+                val shouldNotify = if (saldoStore.isServerLedgerActive()) {
+                    saldoStore.markSettledOnce(key)
+                } else {
+                    saldoStore.creditOnce(key, refund) != null
+                }
+                if (shouldNotify) {
                     val title = if (rental.ownerReview == OwnerReview.RESOLVED) {
                         "Sengketa selesai · deposit dicairkan"
                     } else {
@@ -511,8 +612,13 @@ class SyncWorker(
             previous != null &&
             previous.statusOverride != RentalStatus.DIBATALKAN.name
         ) {
-            val credited = saldoStore.creditOnce("cancel_refund_${rental.clientId}", PriceCalculator.DEPOSIT)
-            if (credited != null) {
+            val key = "cancel_refund_${rental.clientId}"
+            val shouldNotify = if (saldoStore.isServerLedgerActive()) {
+                saldoStore.markSettledOnce(key)
+            } else {
+                saldoStore.creditOnce(key, PriceCalculator.DEPOSIT) != null
+            }
+            if (shouldNotify) {
                 DepositNotifier.notify(
                     applicationContext,
                     rental.id,
