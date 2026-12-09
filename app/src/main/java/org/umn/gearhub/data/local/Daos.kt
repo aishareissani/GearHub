@@ -86,10 +86,10 @@ interface RentalDao {
     @Query("DELETE FROM rentals WHERE clientId = :clientId")
     suspend fun hardDeleteByClientId(clientId: String)
 
-    @Query("DELETE FROM rentals WHERE syncState = 'SYNCED' AND clientId NOT IN (:remoteClientIds)")
+    @Query("DELETE FROM rentals WHERE syncState = 'SYNCED' AND serverId IS NOT NULL AND clientId NOT IN (:remoteClientIds)")
     suspend fun deleteSyncedNotIn(remoteClientIds: List<String>)
 
-    @Query("DELETE FROM rentals WHERE syncState = 'SYNCED'")
+    @Query("DELETE FROM rentals WHERE syncState = 'SYNCED' AND serverId IS NOT NULL")
     suspend fun deleteAllSynced()
 
     @Query("DELETE FROM rentals")

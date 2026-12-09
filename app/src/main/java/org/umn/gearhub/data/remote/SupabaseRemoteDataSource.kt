@@ -3,6 +3,8 @@ package org.umn.gearhub.data.remote
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.query.Order
@@ -38,6 +40,17 @@ class SupabaseRemoteDataSource(
         return result.decodeList<RentalRow>().zip(result.decodeList<OwnerViewRow>())
     }
 
+    suspend fun addConditionPhotos(clientId: String, stage: String, urls: List<String>) {
+        client.postgrest.rpc(
+            "add_rental_condition_photos",
+            buildJsonObject {
+                put("p_client_id", clientId)
+                put("p_stage", stage)
+                put("p_urls", JsonArray(urls.map(::JsonPrimitive)))
+            }
+        )
+    }
+
     /** Owner approves or disputes the renter's return report (RPC checks ownership server-side). */
     suspend fun reviewReturn(clientId: String, approve: Boolean, note: String?) {
         client.postgrest.rpc(
@@ -45,6 +58,18 @@ class SupabaseRemoteDataSource(
             buildJsonObject {
                 put("p_client_id", clientId)
                 put("p_approve", approve)
+                put("p_note", note)
+            }
+        )
+    }
+
+    /** Owner resolves a disputed return by choosing the agreed deposit refund (0..100000). */
+    suspend fun resolveReturnDispute(clientId: String, refundAmount: Int, note: String?) {
+        client.postgrest.rpc(
+            "resolve_rental_dispute",
+            buildJsonObject {
+                put("p_client_id", clientId)
+                put("p_refund_amount", refundAmount)
                 put("p_note", note)
             }
         )
@@ -78,22 +103,24 @@ class SupabaseRemoteDataSource(
             .select()
             .decodeList()
 
-    suspend fun fetchRentals(userId: String): List<RentalRow> =
-        client.from("rentals")
+    suspend fun fetchRentals(userId: String): List<Pair<RentalRow, OwnerViewRow>> {
+        val result = client.from("rentals")
             .select {
                 filter { eq("user_id", userId) }
                 order("pickup_date", Order.DESCENDING)
             }
-            .decodeList()
+        return result.decodeList<RentalRow>().zip(result.decodeList<OwnerViewRow>())
+    }
 
     /** Idempotent upsert keyed on client_id to prevent duplicate rentals across retries. */
-    suspend fun upsertRental(row: RentalRow): RentalRow =
-        client.from("rentals")
+    suspend fun upsertRental(row: RentalRow): Pair<RentalRow, OwnerViewRow> {
+        val result = client.from("rentals")
             .upsert(row) {
                 onConflict = "client_id"
                 select()
             }
-            .decodeSingle()
+        return result.decodeSingle<RentalRow>() to result.decodeSingle<OwnerViewRow>()
+    }
 
     suspend fun updateRental(clientId: String, row: RentalRow): RentalRow =
         client.from("rentals")

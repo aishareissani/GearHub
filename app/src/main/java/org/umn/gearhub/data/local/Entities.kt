@@ -10,6 +10,7 @@ import org.umn.gearhub.data.model.Booking
 import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
+import org.umn.gearhub.data.model.OwnerReview
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.SyncState
@@ -101,9 +102,14 @@ data class RentalEntity(
     val pickupDate: String,
     val returnDate: String,
     val paymentMethodId: Int,
+    val paidAmount: Int? = null,
     val statusOverride: String?,
     val depositStatus: String? = null,
+    val depositRefundAmount: Int? = null,
     val returnNotes: String? = null,
+    val ownerReview: String? = null,
+    val pendingPickupPhotos: List<String> = emptyList(),
+    val pendingReturnPhotos: List<String> = emptyList(),
     val updatedAtMillis: Long,
     val syncState: String,
     val deleted: Boolean
@@ -121,7 +127,9 @@ data class RentalEntity(
         syncState = SyncState.fromString(syncState),
         updatedAtMillis = updatedAtMillis,
         depositStatus = DepositStatus.fromStringOrNull(depositStatus),
-        returnNotes = returnNotes
+        depositRefundAmount = depositRefundAmount,
+        returnNotes = returnNotes,
+        ownerReview = OwnerReview.fromStringOrNull(ownerReview)
     )
 }
 

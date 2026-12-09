@@ -2,6 +2,8 @@ package org.umn.gearhub.ui.screens.activity
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +59,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -109,7 +112,8 @@ fun ActivityScreen(
     onStartVerification: () -> Unit = {},
     onRefresh: () -> Unit = {},
     onIncomingSeen: () -> Unit = {},
-    onReviewReturn: (clientId: String, approve: Boolean, note: String?) -> Unit = { _, _, _ -> }
+    onReviewReturn: (clientId: String, approve: Boolean, note: String?) -> Unit = { _, _, _ -> },
+    onResolveDispute: (clientId: String, refundAmount: Int, note: String?) -> Unit = { _, _, _ -> }
 ) {
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -132,6 +136,9 @@ fun ActivityScreen(
     var pendingReturnRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingDisputeClientId by rememberSaveable { mutableStateOf<String?>(null) }
     var disputeNote by rememberSaveable { mutableStateOf("") }
+    var pendingResolveClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var resolveRefundAmount by rememberSaveable { mutableIntStateOf(50_000) }
+    var resolveNote by rememberSaveable { mutableStateOf("") }
     val tab = tabs[selectedTab]
 
     val tabRentals = when (tab) {
@@ -293,6 +300,11 @@ fun ActivityScreen(
                                         onDisputeReturnClick = {
                                             disputeNote = ""
                                             pendingDisputeClientId = rental.clientId
+                                        },
+                                        onResolveDisputeClick = {
+                                            resolveRefundAmount = 50_000
+                                            resolveNote = ""
+                                            pendingResolveClientId = rental.clientId
                                         }
                                     )
                                 }
@@ -355,6 +367,58 @@ fun ActivityScreen(
         )
     }
 
+    pendingResolveClientId?.let { clientId ->
+        val options = listOf(
+            100_000 to "Kembalikan penuh (${formatRupiah(100_000)})",
+            50_000 to "Kembalikan sebagian (${formatRupiah(50_000)})",
+            0 to "Tahan deposit penuh (${formatRupiah(0)})"
+        )
+        AlertDialog(
+            onDismissRequest = { pendingResolveClientId = null },
+            title = { Text("Selesaikan sengketa deposit") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Pilih nominal deposit yang dikembalikan ke penyewa sesuai kesepakatan akhir.")
+                    options.forEach { (amount, label) ->
+                        val selected = resolveRefundAmount == amount
+                        Surface(
+                            onClick = { resolveRefundAmount = amount },
+                            shape = MaterialTheme.shapes.small,
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.secondary) else null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = resolveNote,
+                        onValueChange = { resolveNote = it },
+                        placeholder = { Text("Catatan penyelesaian (opsional)") },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onResolveDispute(clientId, resolveRefundAmount, resolveNote)
+                        pendingResolveClientId = null
+                    }
+                ) { Text("Selesaikan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingResolveClientId = null }) { Text("Batal") }
+            }
+        )
+    }
+
     pendingReturnRentalId?.let { id ->
         AlertDialog(
             onDismissRequest = { pendingReturnRentalId = null },
@@ -396,7 +460,8 @@ private fun RentalCard(
     onReturnClick: () -> Unit,
     isOwnerView: Boolean = false,
     onApproveReturnClick: () -> Unit = {},
-    onDisputeReturnClick: () -> Unit = {}
+    onDisputeReturnClick: () -> Unit = {},
+    onResolveDisputeClick: () -> Unit = {}
 ) {
     val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
     val overdue = badge.tone == BadgeTone.OVERDUE
@@ -416,7 +481,15 @@ private fun RentalCard(
         RentalStatus.SELESAI -> when {
             isOwnerView && rental.ownerReview == OwnerReview.PENDING -> "Dikembalikan · menunggu konfirmasimu"
             isOwnerView && rental.ownerReview == OwnerReview.APPROVED -> "Dikembalikan · kamu konfirmasi"
-            isOwnerView && rental.ownerReview == OwnerReview.DISPUTED -> "Dikembalikan · kamu sanggah"
+            isOwnerView && rental.ownerReview == OwnerReview.DISPUTED -> "Dikembalikan · sengketa (belum selesai)"
+            isOwnerView && rental.ownerReview == OwnerReview.RESOLVED ->
+                rental.depositStatus?.let { "Sengketa selesai · ${it.label}" } ?: "Sengketa selesai"
+            !isOwnerView && rental.ownerReview == OwnerReview.PENDING -> "Dikembalikan · menunggu konfirmasi pemilik"
+            !isOwnerView && rental.ownerReview == OwnerReview.DISPUTED -> "Disanggah pemilik · Sengketa deposit"
+            !isOwnerView && rental.ownerReview == OwnerReview.APPROVED ->
+                rental.depositStatus?.let { "Dikonfirmasi pemilik · ${it.label}" } ?: "Dikonfirmasi pemilik"
+            !isOwnerView && rental.ownerReview == OwnerReview.RESOLVED ->
+                rental.depositStatus?.let { "Sengketa selesai · ${it.label}" } ?: "Sengketa selesai"
             else -> rental.depositStatus?.let { "Sudah dikembalikan · ${it.label}" } ?: "Sudah dikembalikan"
         }
         RentalStatus.DIBATALKAN -> rental.depositStatus?.let { "Sewa dibatalkan · ${it.label}" } ?: "Sewa dibatalkan"
@@ -432,6 +505,15 @@ private fun RentalCard(
         RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> "Sewa lagi"
     }
     var showDepositDetails by rememberSaveable(rental.clientId) { mutableStateOf(false) }
+    var showConditionPhotos by rememberSaveable(rental.clientId) { mutableStateOf(false) }
+    val hasConditionPhotos = isOwnerView && (rental.pickupPhotos.isNotEmpty() || rental.returnPhotos.isNotEmpty())
+    if (showConditionPhotos) {
+        ConditionPhotosDialog(
+            pickupPhotos = rental.pickupPhotos,
+            returnPhotos = rental.returnPhotos,
+            onDismiss = { showConditionPhotos = false }
+        )
+    }
     if (showDepositDetails) {
         DepositDetailsDialog(
             status = rental.depositStatus,
@@ -565,7 +647,9 @@ private fun RentalCard(
                     }
                 }
             }
-            if (!isOwnerView || !rental.returnNotes.isNullOrBlank()) {
+            val hasOwnerActions = isOwnerView &&
+                (rental.ownerReview == OwnerReview.PENDING || rental.ownerReview == OwnerReview.DISPUTED)
+            if (!isOwnerView || !rental.returnNotes.isNullOrBlank() || hasConditionPhotos || hasOwnerActions) {
                 HorizontalDivider(
                     color = colors.surfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -575,6 +659,15 @@ private fun RentalCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (hasConditionPhotos) {
+                        TextButton(
+                            onClick = { showConditionPhotos = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Foto", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     if (!rental.returnNotes.isNullOrBlank()) {
                         TextButton(
                             onClick = { showDepositDetails = true },
@@ -606,6 +699,20 @@ private fun RentalCard(
                             modifier = Modifier.height(36.dp)
                         ) {
                             Text("Setujui", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (isOwnerView && rental.ownerReview == OwnerReview.DISPUTED) {
+                        FilledTonalButton(
+                            onClick = onResolveDisputeClick,
+                            shape = MaterialTheme.shapes.medium,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.secondary,
+                                contentColor = colors.onSecondary
+                            ),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Selesaikan", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     if (rental.status == RentalStatus.MENUNGGU && !isOwnerView) {
@@ -700,6 +807,54 @@ private fun KtmVerificationGate(
                 "Kembali ke Beranda",
                 style = MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.Underline),
                 color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConditionPhotosDialog(
+    pickupPhotos: List<String>,
+    returnPhotos: List<String>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Foto kondisi") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                ConditionPhotoSection("Saat diambil", pickupPhotos)
+                ConditionPhotoSection("Saat dikembalikan", returnPhotos)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } }
+    )
+}
+
+@Composable
+private fun ConditionPhotoSection(title: String, photos: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        if (photos.isEmpty()) {
+            Text(
+                "Belum ada foto",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.outline
+            )
+        }
+        photos.forEachIndexed { index, url ->
+            AsyncImage(
+                model = url,
+                contentDescription = "$title, foto ${index + 1}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.medium)
+                    .clip(MaterialTheme.shapes.medium)
             )
         }
     }

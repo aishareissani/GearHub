@@ -140,7 +140,10 @@ data class BookingRow(
 @Serializable
 data class OwnerViewRow(
     @SerialName("renter_name") val renterName: String? = null,
-    @SerialName("owner_review") val ownerReview: String? = null
+    @SerialName("owner_review") val ownerReview: String? = null,
+    @SerialName("deposit_refund_amount") val depositRefundAmount: Int? = null,
+    @SerialName("pickup_photos") val pickupPhotos: List<String> = emptyList(),
+    @SerialName("return_photos") val returnPhotos: List<String> = emptyList()
 )
 
 @Serializable
@@ -176,7 +179,16 @@ data class RentalRow(
         updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt)
     )
 
-    fun toEntity(existingLocalId: Int? = null, gearClientId: String? = null): RentalEntity {
+    fun toEntity(
+        existingLocalId: Int? = null,
+        gearClientId: String? = null,
+        ownerReview: String? = null,
+        depositRefundAmount: Int? = null,
+        paidAmount: Int? = null,
+        pendingPickupPhotos: List<String> = emptyList(),
+        pendingReturnPhotos: List<String> = emptyList(),
+        syncState: SyncState = SyncState.SYNCED
+    ): RentalEntity {
         val serverId = requireNotNull(id) { "rentals row without id" }
         return RentalEntity(
             clientId = resolvedClientId(),
@@ -188,11 +200,16 @@ data class RentalRow(
             pickupDate = pickupDate,
             returnDate = returnDate,
             paymentMethodId = paymentMethodId,
+            paidAmount = paidAmount,
             statusOverride = status,
             depositStatus = depositStatus,
+            depositRefundAmount = depositRefundAmount,
             returnNotes = returnNotes,
+            ownerReview = ownerReview,
+            pendingPickupPhotos = pendingPickupPhotos,
+            pendingReturnPhotos = pendingReturnPhotos,
             updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
-            syncState = SyncState.SYNCED.name,
+            syncState = syncState.name,
             deleted = deleted
         )
     }

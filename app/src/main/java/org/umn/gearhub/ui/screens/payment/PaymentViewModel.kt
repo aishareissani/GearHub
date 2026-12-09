@@ -1,7 +1,6 @@
 package org.umn.gearhub.ui.screens.payment
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +16,7 @@ import org.umn.gearhub.data.repository.PaymentMethodRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.PriceCalculator
+import org.umn.gearhub.util.SaldoStore
 
 data class PaymentUiState(
     val gear: Gear?,
@@ -56,13 +56,10 @@ class PaymentViewModel(
     private val rentalRepository: RentalRepository
 ) : AndroidViewModel(application) {
 
-    private val prefs = application.applicationContext.getSharedPreferences("gearhub_user_prefs", Context.MODE_PRIVATE)
+    private val saldo = SaldoStore(application)
 
     private val userBalance: Int
-        get() {
-            val email = prefs.getString("user_email", null) ?: return 250_000
-            return prefs.getInt("balance_$email", 250_000)
-        }
+        get() = saldo.currentBalance()
 
     private val formState = MutableStateFlow(PaymentFormState())
 
@@ -107,12 +104,7 @@ class PaymentViewModel(
             )
             if (result.isSuccess) {
                 if (state.selectedMethodId == 1) {
-                    val email = prefs.getString("user_email", null)
-                    if (email != null) {
-                        val currentBal = prefs.getInt("balance_$email", 250_000)
-                        val newBal = (currentBal - state.totalPrice).coerceAtLeast(0)
-                        prefs.edit().putInt("balance_$email", newBal).apply()
-                    }
+                    saldo.debit(state.totalPrice)
                 }
                 formState.update { it.copy(isLoading = false, isPaid = true) }
             } else {

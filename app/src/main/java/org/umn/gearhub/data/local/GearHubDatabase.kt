@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RentalEntity::class,
         BookingEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(StringListConverters::class)
@@ -42,12 +42,34 @@ abstract class GearHubDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Adds two-phase escrow review fields and offline condition photo queues to rentals.
+         */
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = mutableSetOf<String>()
+                db.query("PRAGMA table_info(rentals)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) existing += cursor.getString(nameIndex)
+                }
+                if ("ownerReview" !in existing) db.execSQL("ALTER TABLE rentals ADD COLUMN ownerReview TEXT")
+                if ("depositRefundAmount" !in existing) db.execSQL("ALTER TABLE rentals ADD COLUMN depositRefundAmount INTEGER")
+                if ("paidAmount" !in existing) db.execSQL("ALTER TABLE rentals ADD COLUMN paidAmount INTEGER")
+                if ("pendingPickupPhotos" !in existing) {
+                    db.execSQL("ALTER TABLE rentals ADD COLUMN pendingPickupPhotos TEXT NOT NULL DEFAULT '[]'")
+                }
+                if ("pendingReturnPhotos" !in existing) {
+                    db.execSQL("ALTER TABLE rentals ADD COLUMN pendingReturnPhotos TEXT NOT NULL DEFAULT '[]'")
+                }
+            }
+        }
+
         fun create(context: Context): GearHubDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 GearHubDatabase::class.java,
                 DB_NAME
-            ).addMigrations(MIGRATION_1_2)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

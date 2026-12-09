@@ -1,6 +1,7 @@
 package org.umn.gearhub.util
 
 import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.OwnerReview
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import java.time.LocalDate
@@ -108,5 +109,76 @@ class DepositPolicyTest {
     fun gearWithoutChecklist_onlyConditionMatters() {
         val result = DepositPolicy.settle(ReturnCondition.MINOR_DAMAGE, emptyList(), emptyList())
         assertEquals(50_000, result.deduction)
+    }
+
+    @Test
+    fun heldAmount_keepsPendingOwnerReviewInEscrowUntilApprovedOrResolved() {
+        val today = LocalDate.of(2026, 12, 10)
+        fun returned(id: Int, deposit: DepositStatus, review: OwnerReview?) = Rental(
+            id = id,
+            gearId = 1,
+            pickupDate = today.minusDays(2),
+            returnDate = today,
+            statusOverride = RentalStatus.SELESAI,
+            depositStatus = deposit,
+            ownerReview = review
+        )
+        val rentals = listOf(
+            returned(1, DepositStatus.REFUNDED, OwnerReview.PENDING),
+            returned(2, DepositStatus.REFUNDED, OwnerReview.APPROVED),
+            returned(3, DepositStatus.PARTIAL, OwnerReview.RESOLVED),
+            returned(4, DepositStatus.DISPUTED, OwnerReview.DISPUTED),
+            returned(5, DepositStatus.DISPUTED, OwnerReview.RESOLVED)
+        )
+        // Pending review + active dispute stay held; approved + resolved (even if deposit was disputed) are released.
+        assertEquals(200_000, DepositPolicy.heldAmount(rentals, today))
+    }
+
+    @Test
+    fun releasableRefundAmount_releasesOnlyAfterOwnerApprovalOrResolution() {
+        val today = LocalDate.of(2026, 12, 10)
+        val base = Rental(
+            id = 1,
+            gearId = 1,
+            pickupDate = today.minusDays(2),
+            returnDate = today,
+            statusOverride = RentalStatus.SELESAI,
+            depositStatus = DepositStatus.PARTIAL,
+            returnNotes = "Kondisi: Rusak ringan. Potongan deposit: Rp50.000. Dikembalikan: Rp50.000."
+        )
+        assertEquals(0, DepositPolicy.releasableRefundAmount(base.copy(ownerReview = OwnerReview.PENDING)))
+        assertEquals(0, DepositPolicy.releasableRefundAmount(base.copy(ownerReview = OwnerReview.DISPUTED)))
+        assertEquals(50_000, DepositPolicy.releasableRefundAmount(base.copy(ownerReview = OwnerReview.APPROVED)))
+        assertEquals(
+            75_000,
+            DepositPolicy.releasableRefundAmount(base.copy(ownerReview = OwnerReview.RESOLVED, depositRefundAmount = 75_000))
+        )
+    }
+
+    @Test
+    fun extractProposedRefund_handlesAllDepositStatusesAndNotes() {
+        assertEquals(100_000, DepositPolicy.extractProposedRefund(DepositStatus.REFUNDED, null))
+        assertEquals(0, DepositPolicy.extractProposedRefund(DepositStatus.DISPUTED, null))
+        assertEquals(0, DepositPolicy.extractProposedRefund(DepositStatus.FORFEITED, null))
+        assertEquals(
+            25_000,
+            DepositPolicy.extractProposedRefund(
+                DepositStatus.PARTIAL,
+                "Kondisi: Baik. Potongan deposit: Rp75.000. Dikembalikan: Rp25.000."
+            )
+        )
+    }
+
+    @Test
+    fun returnsFromBeforeOwnerReviewAreNotReleasedAgain() {
+        assertFalse(DepositPolicy.isNewlyReleasedReturn(previousReview = null, mergedReview = OwnerReview.APPROVED))
+        assertFalse(DepositPolicy.isNewlyReleasedReturn(previousReview = OwnerReview.APPROVED, mergedReview = OwnerReview.APPROVED))
+    }
+
+    @Test
+    fun ownerDecisionOnAReviewedReturnReleasesTheRefund() {
+        assertTrue(DepositPolicy.isNewlyReleasedReturn(previousReview = OwnerReview.PENDING, mergedReview = OwnerReview.APPROVED))
+        assertTrue(DepositPolicy.isNewlyReleasedReturn(previousReview = OwnerReview.DISPUTED, mergedReview = OwnerReview.RESOLVED))
+        assertFalse(DepositPolicy.isNewlyReleasedReturn(previousReview = OwnerReview.PENDING, mergedReview = OwnerReview.DISPUTED))
     }
 }

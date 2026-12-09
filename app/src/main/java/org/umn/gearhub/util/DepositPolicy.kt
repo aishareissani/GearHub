@@ -1,6 +1,7 @@
 package org.umn.gearhub.util
 
 import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.OwnerReview
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import java.time.LocalDate
@@ -37,13 +38,61 @@ object DepositPolicy {
 
     fun coreItem(includedItems: List<String>): String? = includedItems.firstOrNull()
 
-    /** Deposit still held: active rentals (held since payment) plus rentals in dispute. */
+    /**
+     * Deposit still held in escrow: active rentals (held since payment), returns still waiting for
+     * owner confirmation ([OwnerReview.PENDING]), and unresolved disputes.
+     */
     fun heldAmount(rentals: List<Rental>, today: LocalDate = LocalDate.now(), deposit: Int = DEPOSIT): Int =
         rentals.count { rental ->
-            rental.depositStatus == DepositStatus.DISPUTED ||
-                (rental.depositStatus == null && !isUnclaimedPastReturn(rental, today) &&
-                    (rental.status == RentalStatus.MENUNGGU || rental.status == RentalStatus.BERLANGSUNG))
+            val unresolvedDispute = rental.ownerReview == OwnerReview.DISPUTED ||
+                (rental.ownerReview == null && rental.depositStatus == DepositStatus.DISPUTED)
+            val pendingReview = rental.status == RentalStatus.SELESAI && rental.ownerReview == OwnerReview.PENDING
+            val activeHold = rental.depositStatus == null && !isUnclaimedPastReturn(rental, today) &&
+                (rental.status == RentalStatus.MENUNGGU || rental.status == RentalStatus.BERLANGSUNG)
+            unresolvedDispute || pendingReview || activeHold
         } * deposit
+
+    /**
+     * Returns the refund amount ready to release to the renter's wallet once the owner confirms or
+     * resolves the return. Returns 0 while still pending review, disputed, or not yet returned.
+     */
+    /**
+     * True when a sync merge just moved a return from owner review (PENDING or DISPUTED) to a final
+     * decision. A previous review of null means the rental was returned on a build that already
+     * credited the refund at return time, so releasing again would pay it twice.
+     */
+    fun isNewlyReleasedReturn(previousReview: OwnerReview?, mergedReview: OwnerReview?): Boolean =
+        (previousReview == OwnerReview.PENDING || previousReview == OwnerReview.DISPUTED) &&
+            (mergedReview == OwnerReview.APPROVED || mergedReview == OwnerReview.RESOLVED)
+
+    fun releasableRefundAmount(rental: Rental, deposit: Int = DEPOSIT): Int {
+        if (rental.status != RentalStatus.SELESAI) return 0
+        if (rental.ownerReview != OwnerReview.APPROVED && rental.ownerReview != OwnerReview.RESOLVED) return 0
+        val explicit = rental.depositRefundAmount
+        if (explicit != null) return explicit.coerceIn(0, deposit)
+        return extractProposedRefund(rental.depositStatus, rental.returnNotes, deposit) ?: 0
+    }
+
+    /**
+     * Derives the proposed refund amount (0..[deposit]) from [depositStatus] and [returnNotes] so
+     * settlements remain consistent across server and client even when explicit column data is absent.
+     */
+    fun extractProposedRefund(
+        depositStatus: DepositStatus?,
+        returnNotes: String?,
+        deposit: Int = DEPOSIT
+    ): Int? = when (depositStatus) {
+        DepositStatus.REFUNDED -> deposit
+        DepositStatus.DISPUTED, DepositStatus.FORFEITED -> 0
+        DepositStatus.PARTIAL -> {
+            val match = REFUND_NOTES_REGEX.find(returnNotes.orEmpty())
+            val digits = match?.groupValues?.getOrNull(1)?.filter(Char::isDigit)
+            digits?.toIntOrNull()?.coerceIn(0, deposit)
+        }
+        null -> null
+    }
+
+    private val REFUND_NOTES_REGEX = Regex("""Dikembalikan:\s*Rp\s*([0-9.,]+)""")
 
     /**
      * A rental still waiting for pickup after its return date: the gear never left the owner, so the

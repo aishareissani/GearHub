@@ -349,7 +349,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         onBottomNav = onBottomNav,
                         onRefresh = activityViewModel::refresh,
                         onIncomingSeen = activityViewModel::markIncomingSeen,
-                        onReviewReturn = activityViewModel::reviewReturn
+                        onReviewReturn = activityViewModel::reviewReturn,
+                        onResolveDispute = activityViewModel::resolveReturnDispute
                     )
                 }
                 composable(

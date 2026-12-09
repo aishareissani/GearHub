@@ -35,7 +35,8 @@ enum class DepositStatus(val label: String) {
 enum class OwnerReview {
     PENDING,
     APPROVED,
-    DISPUTED;
+    DISPUTED,
+    RESOLVED;
 
     companion object {
         fun fromStringOrNull(value: String?): OwnerReview? = entries.firstOrNull { it.name == value }
@@ -53,11 +54,15 @@ data class Rental(
     val syncState: SyncState = SyncState.SYNCED,
     val updatedAtMillis: Long = 0L,
     val depositStatus: DepositStatus? = null,
+    val depositRefundAmount: Int? = null,
     val returnNotes: String? = null,
     /** Only set on rentals of the signed-in user's gear (owner view); filled server-side. */
     val renterName: String? = null,
-    /** Only set in the owner view; filled server-side. */
-    val ownerReview: OwnerReview? = null
+    /** Server-owned review state for a returned rental; visible to both renter and owner. */
+    val ownerReview: OwnerReview? = null,
+    /** Condition photo URLs, only set in the owner view. */
+    val pickupPhotos: List<String> = emptyList(),
+    val returnPhotos: List<String> = emptyList()
 ) {
     val status: RentalStatus
         get() {
