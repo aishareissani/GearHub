@@ -32,9 +32,11 @@ data class PaymentUiState(
     val totalPrice: Int
         get() = gear?.let { PriceCalculator.total(it.pricePerDay, pickupMillis, returnMillis) } ?: 0
 
+    fun saldoChargeFor(methodId: Int): Int = PriceCalculator.saldoCharge(methodId, totalPrice)
+
     fun isMethodEnabled(methodId: Int): Boolean {
-        val method = PaymentMethodRepository.getById(methodId) ?: return false
-        return !method.isBalance || userBalance >= totalPrice
+        PaymentMethodRepository.getById(methodId) ?: return false
+        return userBalance >= saldoChargeFor(methodId)
     }
 
     val canPay: Boolean
@@ -112,9 +114,7 @@ class PaymentViewModel(
                 methodId = state.selectedMethodId
             )
             if (result.isSuccess) {
-                if (state.selectedMethodId == 1) {
-                    saldo.debit(state.totalPrice)
-                }
+                saldo.debit(state.saldoChargeFor(state.selectedMethodId))
                 formState.update { it.copy(isLoading = false, isPaid = true) }
             } else {
                 formState.update {

@@ -131,7 +131,8 @@ data class RentalEntity(
         depositRefundAmount = depositRefundAmount,
         returnNotes = returnNotes,
         ownerReview = OwnerReview.fromStringOrNull(ownerReview),
-        pendingPickupCode = pendingPickupCode
+        pendingPickupCode = pendingPickupCode,
+        paidFromSaldo = paidAmount
     )
 }
 

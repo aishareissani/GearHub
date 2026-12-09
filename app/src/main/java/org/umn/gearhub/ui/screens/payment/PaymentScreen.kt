@@ -37,6 +37,7 @@ import org.umn.gearhub.ui.components.GearHubHeader
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.theme.GearHubTheme
 import org.umn.gearhub.util.DateUtils
+import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.formatRupiah
 
 @Composable
@@ -107,9 +108,16 @@ fun PaymentContent(
                     method = method.copy(description = desc),
                     selected = state.selectedMethodId == method.id,
                     enabled = state.isMethodEnabled(method.id),
+                    disabledReason = if (method.isBalance) "Saldo tidak cukup" else "Saldo kurang untuk deposit",
                     onClick = { onMethodSelected(method.id) }
                 )
             }
+            Text(
+                "Deposit ${formatRupiah(PriceCalculator.DEPOSIT)} selalu ditahan dari Saldo GearHub dan " +
+                    "dikembalikan setelah pemilik mengonfirmasi pengembalian gear.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Column(
@@ -134,6 +142,16 @@ fun PaymentContent(
                 )
                 Text(formatRupiah(state.totalPrice), style = MaterialTheme.typography.titleLarge)
             }
+            val saldoCharge = state.saldoChargeFor(state.selectedMethodId)
+            if (saldoCharge < state.totalPrice) {
+                val methodName = PaymentMethodRepository.getById(state.selectedMethodId)?.name.orEmpty()
+                Text(
+                    "${formatRupiah(state.totalPrice - saldoCharge)} via $methodName · " +
+                        "deposit ${formatRupiah(saldoCharge)} dari Saldo GearHub",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             state.errorMessage?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
@@ -152,6 +170,7 @@ private fun MethodCard(
     method: PaymentMethod,
     selected: Boolean,
     enabled: Boolean,
+    disabledReason: String,
     onClick: () -> Unit
 ) {
     val container = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
@@ -176,7 +195,7 @@ private fun MethodCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(method.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (enabled) method.description else "${method.description} - Saldo tidak cukup",
+                    if (enabled) method.description else "${method.description} - $disabledReason",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -43,9 +43,11 @@ object DepositPolicy {
      * owner confirmation ([OwnerReview.PENDING]), and unresolved disputes ([OwnerReview.DISPUTED]).
      * Returns with no owner review predate escrow and were settled (forfeited) at return time, matching
      * the server ledger backfill, so they are not held even when their deposit status reads DISPUTED.
+     * Rentals paid externally with no Saldo deposit (pre-20261211000003 QRIS/VA) never held Saldo.
      */
     fun heldAmount(rentals: List<Rental>, today: LocalDate = LocalDate.now(), deposit: Int = DEPOSIT): Int =
         rentals.count { rental ->
+            if (!isDepositFromSaldo(rental)) return@count false
             val unresolvedDispute = rental.ownerReview == OwnerReview.DISPUTED
             val pendingReview = rental.status == RentalStatus.SELESAI && rental.ownerReview == OwnerReview.PENDING
             val activeHold = rental.depositStatus == null && !isUnclaimedPastReturn(rental, today) &&
@@ -66,8 +68,13 @@ object DepositPolicy {
         (previousReview == OwnerReview.PENDING || previousReview == OwnerReview.DISPUTED) &&
             (mergedReview == OwnerReview.APPROVED || mergedReview == OwnerReview.RESOLVED)
 
+    /** True when this rental's deposit was debited from Saldo, so it can be held and refunded to Saldo. */
+    fun isDepositFromSaldo(rental: Rental): Boolean =
+        rental.paymentMethodId == PriceCalculator.SALDO_METHOD_ID || rental.paidFromSaldo != null
+
     fun releasableRefundAmount(rental: Rental, deposit: Int = DEPOSIT): Int {
         if (rental.status != RentalStatus.SELESAI) return 0
+        if (!isDepositFromSaldo(rental)) return 0
         if (rental.ownerReview != OwnerReview.APPROVED && rental.ownerReview != OwnerReview.RESOLVED) return 0
         val explicit = rental.depositRefundAmount
         if (explicit != null) return explicit.coerceIn(0, deposit)
