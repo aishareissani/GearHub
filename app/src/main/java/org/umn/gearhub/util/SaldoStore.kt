@@ -26,6 +26,7 @@ class SaldoStore(context: Context) {
         prefs.edit()
             .putInt(balanceKey(email), sanitized)
             .putBoolean(serverLedgerKey(email), true)
+            .remove(serverLedgerMissingKey(email))
             .commit()
         notifyChanged()
         sanitized
@@ -34,6 +35,19 @@ class SaldoStore(context: Context) {
     fun isServerLedgerActive(): Boolean = synchronized(lock) {
         val email = prefs.getString(KEY_EMAIL, null) ?: return false
         prefs.getBoolean(serverLedgerKey(email), false)
+    }
+
+    /** Records that the backend reported the wallet ledger RPC as not deployed (pre-migration server). */
+    fun markServerLedgerMissing() = synchronized(lock) {
+        val email = prefs.getString(KEY_EMAIL, null) ?: return
+        prefs.edit().putBoolean(serverLedgerMissingKey(email), true).commit()
+        notifyChanged()
+    }
+
+    /** True only after the server explicitly reported the ledger RPC missing; unknown (fresh device) is false. */
+    fun isServerLedgerKnownMissing(): Boolean = synchronized(lock) {
+        val email = prefs.getString(KEY_EMAIL, null) ?: return false
+        prefs.getBoolean(serverLedgerMissingKey(email), false)
     }
 
     /** Adds [amount] to the signed-in user's balance; returns the new balance, or null when nobody is signed in. */
@@ -100,6 +114,7 @@ class SaldoStore(context: Context) {
     private fun balanceKey(email: String) = "balance_$email"
     private fun settledKeysKey(email: String) = "settled_ledger_keys_$email"
     private fun serverLedgerKey(email: String) = "server_ledger_active_$email"
+    private fun serverLedgerMissingKey(email: String) = "server_ledger_missing_$email"
 
     companion object {
         private val lock = Any()

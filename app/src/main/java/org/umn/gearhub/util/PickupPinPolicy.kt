@@ -19,12 +19,12 @@ object PickupPinPolicy {
         return if (clean.length == PIN_LENGTH) "${clean.take(3)} ${clean.drop(3)}" else clean
     }
 
-    /** True when Supabase reports the pickup PIN RPC is not yet installed (pre-migration fallback). */
+    /** True when Supabase reports a ledger/pickup PIN RPC is not yet installed (pre-migration fallback). */
     fun isRpcNotDeployed(errorMessage: String?): Boolean {
         if (errorMessage.isNullOrBlank()) return false
         val lower = errorMessage.lowercase()
         return lower.contains("pgrst202") ||
-            (lower.contains("confirm_rental_pickup") && lower.contains("could not find"))
+            lower.contains("could not find the function")
     }
 
     /** True when Supabase rejects the submitted 6-digit PIN during verification. */

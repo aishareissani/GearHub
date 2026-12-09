@@ -95,7 +95,7 @@ class ConditionViewModel(
             gear = gear,
             requiresPickupPin = isPickup &&
                 PickupPinPolicy.requiresPickupPin(gear?.ownerId) &&
-                walletRepository.isServerLedgerActive(),
+                walletRepository.isPickupPinEnforced(),
             isUploading = form.isUploading,
             isSuccess = form.isSuccess,
             resultMessage = form.resultMessage,
