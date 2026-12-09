@@ -100,12 +100,14 @@ class RentalRepository(
         syncScheduler.enqueueSync()
     }
 
-    suspend fun markAsReturned(rentalId: Int): Result<Unit> = runCatching {
+    suspend fun markAsReturned(rentalId: Int, depositStatus: String? = null, returnNotes: String? = null): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
         rentalDao.upsert(
             existing.copy(
                 statusOverride = RentalStatus.SELESAI.name,
+                depositStatus = depositStatus,
+                returnNotes = returnNotes,
                 updatedAtMillis = System.currentTimeMillis(),
                 syncState = SyncState.PENDING_UPSERT.name
             )

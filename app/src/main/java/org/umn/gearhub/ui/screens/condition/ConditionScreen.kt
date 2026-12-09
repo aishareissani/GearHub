@@ -67,11 +67,13 @@ fun ConditionScreen(
     rentalId: Int,
     uiState: ConditionUiState,
     onBack: () -> Unit,
-    onConfirmCondition: (List<Uri>) -> Unit,
+    onConfirmCondition: (List<Uri>, String?, String?) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val includedItems = uiState.gear?.included ?: emptyList()
+
+    var wasReturn by rememberSaveable(rentalId) { mutableStateOf(false) }
 
     var imageUriStrings by rememberSaveable(rentalId) { mutableStateOf(emptyList<String>()) }
     val imageUris = imageUriStrings.map { Uri.parse(it) }
@@ -120,14 +122,15 @@ fun ConditionScreen(
                 }
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "Kondisi awal tercatat",
+                    if (wasReturn) "Pengembalian berhasil dicatat" else "Kondisi awal tercatat",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Sewa kamu sekarang berstatus Sedang disewa. Jangan lupa kembalikan sesuai jadwal.",
+                    uiState.resultMessage ?: if (wasReturn) "Gear telah dikembalikan ke pemilik dan status sewa menjadi Selesai."
+                    else "Sewa kamu sekarang berstatus Sedang disewa. Jangan lupa kembalikan sesuai jadwal.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -187,7 +190,18 @@ fun ConditionScreen(
                     }
                     PrimaryButton(
                         text = "Konfirmasi kondisi",
-                        onClick = { onConfirmCondition(imageUris) },
+                        onClick = {
+                            wasReturn = uiState.rental?.status == org.umn.gearhub.data.model.RentalStatus.BERLANGSUNG
+                            val hasDamage = !conditionGood
+                            val missingItems = checkedMap.filter { !it.value }.keys.toList()
+                            val depositStatus = if (hasDamage || missingItems.isNotEmpty()) "FORFEITED" else "REFUNDED"
+                            val returnNotesSummary = buildString {
+                                append(if (hasDamage) "Kondisi: Ada kerusakan. " else "Kondisi: Baik. ")
+                                if (missingItems.isNotEmpty()) append("Kelengkapan kurang: ${missingItems.joinToString(", ")}. ")
+                                if (notes.isNotBlank()) append("Catatan: $notes")
+                            }
+                            onConfirmCondition(imageUris, depositStatus, returnNotesSummary)
+                        },
                         enabled = canConfirm,
                         isLoading = uiState.isUploading,
                         loadingText = ""
@@ -441,7 +455,7 @@ private fun ConditionScreenPreview() {
             rentalId = 1,
             uiState = ConditionUiState(),
             onBack = {},
-            onConfirmCondition = {},
+            onConfirmCondition = { _, _, _ -> },
             onConfirm = {}
         )
     }

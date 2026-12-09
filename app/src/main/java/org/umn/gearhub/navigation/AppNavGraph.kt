@@ -298,7 +298,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     val pickup = args?.getLong("pickup") ?: 0L
                     val returnDate = args?.getLong("returnDate") ?: 0L
                     val paymentViewModel = gearHubViewModel(key = "payment_${gearId}_${pickup}_$returnDate") { c ->
-                        PaymentViewModel(gearId, pickup, returnDate, c.gearRepository, c.rentalRepository)
+                        PaymentViewModel(c.context.applicationContext as android.app.Application, gearId, pickup, returnDate, c.gearRepository, c.rentalRepository)
                     }
                     PaymentScreen(
                         viewModel = paymentViewModel,
@@ -344,6 +344,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     val rentalId = backStackEntry.arguments?.getInt("rentalId") ?: 0
                     val conditionViewModel = gearHubViewModel(key = "condition_$rentalId") { c ->
                         ConditionViewModel(
+                            c.context.applicationContext as android.app.Application,
                             rentalId = rentalId,
                             rentalRepository = c.rentalRepository,
                             gearRepository = c.gearRepository,

@@ -1,6 +1,8 @@
 package org.umn.gearhub.ui.screens.payment
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -9,9 +11,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.umn.gearhub.data.dummy.DummyPayments
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.repository.GearRepository
+import org.umn.gearhub.data.repository.PaymentMethodRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.util.DateUtils
 import org.umn.gearhub.util.PriceCalculator
@@ -20,7 +22,8 @@ data class PaymentUiState(
     val gear: Gear?,
     val pickupMillis: Long,
     val returnMillis: Long,
-    val selectedMethodId: Int = DummyPayments.DEFAULT_ID,
+    val userBalance: Int,
+    val selectedMethodId: Int = PaymentMethodRepository.DEFAULT_ID,
     val isLoading: Boolean = false,
     val isPaid: Boolean = false,
     val errorMessage: String? = null
@@ -29,8 +32,8 @@ data class PaymentUiState(
         get() = gear?.let { PriceCalculator.total(it.pricePerDay, pickupMillis, returnMillis) } ?: 0
 
     fun isMethodEnabled(methodId: Int): Boolean {
-        val method = DummyPayments.getById(methodId) ?: return false
-        return !method.isBalance || DummyPayments.BALANCE >= totalPrice
+        val method = PaymentMethodRepository.getById(methodId) ?: return false
+        return !method.isBalance || userBalance >= totalPrice
     }
 
     val canPay: Boolean
@@ -38,19 +41,28 @@ data class PaymentUiState(
 }
 
 private data class PaymentFormState(
-    val selectedMethodId: Int = DummyPayments.DEFAULT_ID,
+    val selectedMethodId: Int = PaymentMethodRepository.DEFAULT_ID,
     val isLoading: Boolean = false,
     val isPaid: Boolean = false,
     val errorMessage: String? = null
 )
 
 class PaymentViewModel(
+    application: Application,
     private val gearId: Int,
     private val pickup: Long,
     private val returnDate: Long,
     gearRepository: GearRepository,
     private val rentalRepository: RentalRepository
-) : ViewModel() {
+) : AndroidViewModel(application) {
+
+    private val prefs = application.applicationContext.getSharedPreferences("gearhub_user_prefs", Context.MODE_PRIVATE)
+
+    private val userBalance: Int
+        get() {
+            val email = prefs.getString("user_email", null) ?: return 250_000
+            return prefs.getInt("balance_$email", 250_000)
+        }
 
     private val formState = MutableStateFlow(PaymentFormState())
 
@@ -62,6 +74,7 @@ class PaymentViewModel(
             gear = gear,
             pickupMillis = pickup,
             returnMillis = returnDate,
+            userBalance = userBalance,
             selectedMethodId = form.selectedMethodId,
             isLoading = form.isLoading,
             isPaid = form.isPaid,
@@ -70,7 +83,7 @@ class PaymentViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = PaymentUiState(gear = null, pickupMillis = pickup, returnMillis = returnDate)
+        initialValue = PaymentUiState(gear = null, pickupMillis = pickup, returnMillis = returnDate, userBalance = 250_000)
     )
 
     fun onMethodSelected(methodId: Int) {
@@ -92,10 +105,18 @@ class PaymentViewModel(
                 returnDate = DateUtils.toLocalDate(returnDate),
                 methodId = state.selectedMethodId
             )
-            formState.update {
-                if (result.isSuccess) {
-                    it.copy(isLoading = false, isPaid = true)
-                } else {
+            if (result.isSuccess) {
+                if (state.selectedMethodId == 1) {
+                    val email = prefs.getString("user_email", null)
+                    if (email != null) {
+                        val currentBal = prefs.getInt("balance_$email", 250_000)
+                        val newBal = (currentBal - state.totalPrice).coerceAtLeast(0)
+                        prefs.edit().putInt("balance_$email", newBal).apply()
+                    }
+                }
+                formState.update { it.copy(isLoading = false, isPaid = true) }
+            } else {
+                formState.update {
                     it.copy(
                         isLoading = false,
                         errorMessage = result.exceptionOrNull()?.message

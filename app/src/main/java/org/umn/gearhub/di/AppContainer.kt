@@ -20,6 +20,7 @@ import org.umn.gearhub.data.sync.SyncManager
  */
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    val context: Context get() = appContext
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database: GearHubDatabase = GearHubDatabase.create(appContext)

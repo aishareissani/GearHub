@@ -101,6 +101,8 @@ data class RentalEntity(
     val returnDate: String,
     val paymentMethodId: Int,
     val statusOverride: String?,
+    val depositStatus: String? = null,
+    val returnNotes: String? = null,
     val updatedAtMillis: Long,
     val syncState: String,
     val deleted: Boolean

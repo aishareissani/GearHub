@@ -77,7 +77,7 @@ class SupabaseRemoteDataSource(
     }
 
     suspend fun uploadImage(bucket: String, fileName: String, bytes: ByteArray): String {
-        client.storage.from(bucket).upload(fileName, bytes)
+        client.storage.from(bucket).upload(fileName, bytes) { upsert = true }
         return client.storage.from(bucket).publicUrl(fileName)
     }
 }

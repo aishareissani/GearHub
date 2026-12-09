@@ -30,7 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import org.umn.gearhub.data.dummy.DummyPayments
+import org.umn.gearhub.data.repository.PaymentMethodRepository
 import org.umn.gearhub.data.model.PaymentMethod
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.ui.components.GearHubHeader
@@ -101,9 +101,10 @@ fun PaymentContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("Metode", style = MaterialTheme.typography.titleLarge)
-            DummyPayments.list.forEach { method ->
+            PaymentMethodRepository.list.forEach { method ->
+                val desc = if (method.isBalance) formatRupiah(state.userBalance) else method.description
                 MethodCard(
-                    method = method,
+                    method = method.copy(description = desc),
                     selected = state.selectedMethodId == method.id,
                     enabled = state.isMethodEnabled(method.id),
                     onClick = { onMethodSelected(method.id) }
@@ -202,7 +203,8 @@ private fun PaymentContentPreview() {
             state = PaymentUiState(
                 gear = null,
                 pickupMillis = today + DateUtils.DAY_MILLIS,
-                returnMillis = today + 4 * DateUtils.DAY_MILLIS
+                returnMillis = today + 4 * DateUtils.DAY_MILLIS,
+                userBalance = 250000
             ),
             onBack = {},
             onMethodSelected = {},
