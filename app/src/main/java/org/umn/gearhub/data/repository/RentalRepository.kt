@@ -20,7 +20,9 @@ import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.PriceCalculator
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -51,9 +53,12 @@ class RentalRepository(
         remoteDataSource.fetchIncomingRentals(ownerId).map { (row, ownerView) ->
             row.toRental().copy(
                 depositStatus = DepositStatus.fromStringOrNull(row.depositStatus),
+                depositRefundAmount = ownerView.depositRefundAmount,
                 returnNotes = row.returnNotes,
                 renterName = ownerView.renterName,
-                ownerReview = OwnerReview.fromStringOrNull(ownerView.ownerReview)
+                ownerReview = OwnerReview.fromStringOrNull(ownerView.ownerReview),
+                pickupPhotos = ownerView.pickupPhotos,
+                returnPhotos = ownerView.returnPhotos
             )
         }
     }
@@ -61,6 +66,19 @@ class RentalRepository(
     /** Online-only: the owner approves or disputes a returned rental's deposit settlement. */
     suspend fun reviewReturn(clientId: String, approve: Boolean, note: String? = null): Result<Unit> = runCatching {
         remoteDataSource.reviewReturn(clientId, approve, note?.trim()?.takeIf { it.isNotEmpty() })
+    }
+
+    /** Online-only: the owner settles a disputed return with an agreed refund amount (0..100000). */
+    suspend fun resolveReturnDispute(
+        clientId: String,
+        refundAmount: Int,
+        note: String? = null
+    ): Result<Unit> = runCatching {
+        remoteDataSource.resolveReturnDispute(
+            clientId = clientId,
+            refundAmount = refundAmount.coerceIn(0, DepositPolicy.DEPOSIT),
+            note = note?.trim()?.takeIf { it.isNotEmpty() }
+        )
     }
 
     suspend fun createRental(
@@ -82,6 +100,12 @@ class RentalRepository(
         val clientId = UUID.randomUUID().toString()
         val nextNegativeId = minOf(0, rentalDao.minLocalId() ?: 0) - 1
         val now = System.currentTimeMillis()
+        val bookedDays = ChronoUnit.DAYS.between(pickup, returnDate).toInt().coerceAtLeast(1)
+        val paidAmount = if (methodId == 1 && gear != null) {
+            gear.pricePerDay * bookedDays + PriceCalculator.SERVICE_FEE + PriceCalculator.DEPOSIT
+        } else {
+            null
+        }
 
         val entity = RentalEntity(
             clientId = clientId,
@@ -93,6 +117,7 @@ class RentalRepository(
             pickupDate = pickup.toString(),
             returnDate = returnDate.toString(),
             paymentMethodId = methodId,
+            paidAmount = paidAmount,
             // Every rental starts waiting for pickup; the pickup condition check moves it to BERLANGSUNG.
             statusOverride = RentalStatus.MENUNGGU.name,
             updatedAtMillis = now,
@@ -115,31 +140,66 @@ class RentalRepository(
         entity.toRental()
     }
 
-    suspend fun markAsPickedUp(rentalId: Int): Result<Unit> = runCatching {
+    suspend fun markAsPickedUp(
+        rentalId: Int,
+        pendingPickupPhotos: List<String> = emptyList()
+    ): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        if (existing.toRental().status != RentalStatus.MENUNGGU) {
+            throw IllegalStateException("Sewa ini tidak dalam status menunggu pengambilan")
+        }
         val today = LocalDate.now()
         val currentPickup = LocalDate.parse(existing.pickupDate)
         val adjustedPickup = if (currentPickup.isAfter(today)) today else currentPickup
-        rentalDao.upsert(
-            existing.copy(
-                pickupDate = adjustedPickup.toString(),
-                statusOverride = RentalStatus.BERLANGSUNG.name,
-                updatedAtMillis = System.currentTimeMillis(),
-                syncState = SyncState.PENDING_UPSERT.name
-            )
+        val updated = existing.copy(
+            pickupDate = adjustedPickup.toString(),
+            statusOverride = RentalStatus.BERLANGSUNG.name,
+            pendingPickupPhotos = (existing.pendingPickupPhotos + pendingPickupPhotos).distinct(),
+            updatedAtMillis = System.currentTimeMillis(),
+            syncState = SyncState.PENDING_UPSERT.name
         )
+        rentalDao.upsert(updated)
+        if (adjustedPickup != currentPickup && existing.serverId == null) {
+            bookingDao.upsert(
+                BookingEntity(
+                    id = "rental-${existing.clientId}",
+                    serverId = null,
+                    gearId = existing.gearId,
+                    startDate = adjustedPickup.toString(),
+                    endDate = existing.returnDate,
+                    sourceRentalClientId = existing.clientId
+                )
+            )
+        }
         syncScheduler.enqueueSync()
     }
 
-    suspend fun markAsReturned(rentalId: Int, depositStatus: String? = null, returnNotes: String? = null): Result<Unit> = runCatching {
+    suspend fun markAsReturned(
+        rentalId: Int,
+        depositStatus: String? = null,
+        depositRefundAmount: Int? = null,
+        returnNotes: String? = null,
+        pendingReturnPhotos: List<String> = emptyList()
+    ): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        if (existing.toRental().status != RentalStatus.BERLANGSUNG) {
+            throw IllegalStateException("Sewa ini belum diambil atau sudah selesai")
+        }
+        val nextReview = when (depositStatus) {
+            DepositStatus.DISPUTED.name -> OwnerReview.DISPUTED.name
+            null -> existing.ownerReview
+            else -> OwnerReview.PENDING.name
+        }
         rentalDao.upsert(
             existing.copy(
                 statusOverride = RentalStatus.SELESAI.name,
                 depositStatus = depositStatus,
+                depositRefundAmount = depositRefundAmount,
                 returnNotes = returnNotes,
+                ownerReview = nextReview,
+                pendingReturnPhotos = (existing.pendingReturnPhotos + pendingReturnPhotos).distinct(),
                 updatedAtMillis = System.currentTimeMillis(),
                 syncState = SyncState.PENDING_UPSERT.name
             )
@@ -147,41 +207,44 @@ class RentalRepository(
         syncScheduler.enqueueSync()
     }
 
-    suspend fun cancelRental(rentalId: Int): Result<Unit> = runCatching {
+    suspend fun cancelRental(rentalId: Int): Result<String> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
-        depositMutex.withLock {
+        val cancelledClientId = depositMutex.withLock {
             val current = rentalDao.getById(rentalId) ?: existing
             if (current.toRental().status != RentalStatus.MENUNGGU) {
                 throw IllegalStateException("Sewa ini sudah tidak bisa dibatalkan")
             }
             cancelWithRefund(current, returnNotes = null)
+            current.clientId
         }
         syncScheduler.enqueueSync()
+        cancelledClientId
     }
 
     /**
      * Cancels rentals that were never picked up before their return date and refunds their deposit.
-     * Returns how many rentals were cancelled.
+     * Returns the cancelled rentals' client IDs so callers can credit refunds idempotently.
      */
-    suspend fun expireUnclaimed(today: LocalDate = LocalDate.now()): Result<Int> = runCatching {
-        val cancelled = depositMutex.withLock {
+    suspend fun expireUnclaimed(today: LocalDate = LocalDate.now()): Result<List<String>> = runCatching {
+        val cancelledClientIds = depositMutex.withLock {
             val expired = rentalDao.getAllIncludingDeleted().filter { entity ->
                 !entity.deleted && DepositPolicy.isUnclaimedPastReturn(entity.toRental(), today)
             }
             // Each rental is written on its own; one that fails stays waiting and is retried next time,
-            // so the returned count matches exactly the deposits that need crediting.
-            expired.count { entity ->
+            // so the returned IDs match exactly the deposits that need crediting.
+            expired.mapNotNull { entity ->
                 runCatching {
                     cancelWithRefund(
                         entity,
                         returnNotes = "Gear tidak diambil sampai tanggal kembali. Sewa dibatalkan otomatis dan deposit dikembalikan."
                     )
-                }.isSuccess
+                    entity.clientId
+                }.getOrNull()
             }
         }
-        if (cancelled > 0) syncScheduler.enqueueSync()
-        cancelled
+        if (cancelledClientIds.isNotEmpty()) syncScheduler.enqueueSync()
+        cancelledClientIds
     }
 
     private suspend fun cancelWithRefund(existing: RentalEntity, returnNotes: String?) {
@@ -189,6 +252,7 @@ class RentalRepository(
             existing.copy(
                 statusOverride = RentalStatus.DIBATALKAN.name,
                 depositStatus = DepositStatus.REFUNDED.name,
+                depositRefundAmount = DepositPolicy.DEPOSIT,
                 returnNotes = returnNotes ?: existing.returnNotes,
                 updatedAtMillis = System.currentTimeMillis(),
                 syncState = SyncState.PENDING_UPSERT.name
@@ -200,6 +264,10 @@ class RentalRepository(
     suspend fun deleteRental(rentalId: Int): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        val currentStatus = existing.toRental().status
+        if (currentStatus != RentalStatus.MENUNGGU && currentStatus != RentalStatus.DIBATALKAN) {
+            throw IllegalStateException("Sewa yang sedang berjalan atau sudah selesai tidak bisa dihapus")
+        }
         bookingDao.deleteByRentalClientId(existing.clientId)
         when (SyncConflictResolver.deleteAction(existing.serverId)) {
             DeleteAction.HARD_DELETE_LOCAL -> {

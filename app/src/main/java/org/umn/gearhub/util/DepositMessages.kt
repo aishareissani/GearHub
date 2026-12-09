@@ -38,7 +38,40 @@ object DepositMessages {
         return lines
     }
 
-    fun resultMessage(condition: ReturnCondition, settlement: DepositSettlement, balance: Int?): String = buildString {
+    fun resultMessage(
+        condition: ReturnCondition,
+        settlement: DepositSettlement,
+        balance: Int?,
+        pendingOwnerReview: Boolean = false
+    ): String = buildString {
+        if (pendingOwnerReview) {
+            append("Laporan pengembalian sudah dikirim ke pemilik.\n\n")
+            when (settlement.status) {
+                DepositStatus.REFUNDED ->
+                    append(
+                        "Estimasi pengembalian deposit ${formatRupiah(settlement.deposit)} " +
+                            "menunggu konfirmasi pemilik (otomatis disetujui dalam 48 jam jika tidak disanggah)."
+                    )
+                DepositStatus.DISPUTED -> {
+                    append(deductionBreakdown(condition, settlement).joinToString("\n"))
+                    append(".\nDeposit ditahan penuh menunggu peninjauan pemilik untuk penyelesaian sengketa.")
+                }
+                else -> {
+                    append("Estimasi potongan deposit:\n")
+                    append(deductionBreakdown(condition, settlement).joinToString("\n"))
+                    if (settlement.deduction == settlement.deposit) append("\n(maksimal sebesar deposit)")
+                    append(
+                        "\n\nEstimasi kembali ke Saldo GearHub: ${formatRupiah(settlement.refund)} " +
+                            "setelah dikonfirmasi pemilik."
+                    )
+                    if (settlement.missingItems.isNotEmpty()) {
+                        append("\nPemilik akan menghubungi kamu terkait kelengkapan yang kurang.")
+                    }
+                }
+            }
+            return@buildString
+        }
+
         append("Gear telah dikembalikan ke pemilik dan status sewa menjadi Selesai.\n\n")
         when (settlement.status) {
             DepositStatus.REFUNDED ->
@@ -60,20 +93,41 @@ object DepositMessages {
         if (balance != null && settlement.refund > 0) append("\nSaldo saat ini: ${formatRupiah(balance)}")
     }
 
-    fun notificationTitle(settlement: DepositSettlement): String = when (settlement.status) {
-        DepositStatus.REFUNDED -> "Deposit dikembalikan"
-        DepositStatus.DISPUTED -> "Deposit ditahan - sengketa"
-        else -> "Deposit dipotong sebagian"
-    }
+    fun notificationTitle(settlement: DepositSettlement, pendingOwnerReview: Boolean = false): String =
+        if (pendingOwnerReview) {
+            when (settlement.status) {
+                DepositStatus.DISPUTED -> "Pengembalian masuk sengketa"
+                else -> "Menunggu konfirmasi pemilik"
+            }
+        } else {
+            when (settlement.status) {
+                DepositStatus.REFUNDED -> "Deposit dikembalikan"
+                DepositStatus.DISPUTED -> "Deposit ditahan - sengketa"
+                else -> "Deposit dipotong sebagian"
+            }
+        }
 
-    fun notificationBody(gearName: String, settlement: DepositSettlement): String = when (settlement.status) {
-        DepositStatus.REFUNDED ->
-            "${formatRupiah(settlement.refund)} untuk $gearName sudah masuk ke Saldo GearHub."
-        DepositStatus.DISPUTED ->
-            "Deposit $gearName ditahan penuh. Pemilik akan menghubungi kamu untuk penyelesaian."
-        else -> buildString {
-            append("Potongan ${formatRupiah(settlement.deduction)}, ${formatRupiah(settlement.refund)} kembali ke saldo.")
-            if (settlement.missingItems.isNotEmpty()) append(" Pemilik akan menghubungi kamu soal kelengkapan $gearName.")
+    fun notificationBody(
+        gearName: String,
+        settlement: DepositSettlement,
+        pendingOwnerReview: Boolean = false
+    ): String = if (pendingOwnerReview) {
+        when (settlement.status) {
+            DepositStatus.DISPUTED ->
+                "Deposit $gearName ditahan penuh menunggu peninjauan pemilik."
+            else ->
+                "Pengembalian $gearName dicatat. Estimasi kembali ${formatRupiah(settlement.refund)} cair setelah pemilik menyetujui."
+        }
+    } else {
+        when (settlement.status) {
+            DepositStatus.REFUNDED ->
+                "${formatRupiah(settlement.refund)} untuk $gearName sudah masuk ke Saldo GearHub."
+            DepositStatus.DISPUTED ->
+                "Deposit $gearName ditahan penuh. Pemilik akan menghubungi kamu untuk penyelesaian."
+            else -> buildString {
+                append("Potongan ${formatRupiah(settlement.deduction)}, ${formatRupiah(settlement.refund)} kembali ke saldo.")
+                if (settlement.missingItems.isNotEmpty()) append(" Pemilik akan menghubungi kamu soal kelengkapan $gearName.")
+            }
         }
     }
 }

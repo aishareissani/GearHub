@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.umn.gearhub.data.model.Gear
@@ -50,7 +51,7 @@ data class ActivityUiState(
 
 class ActivityViewModel(
     private val rentalRepository: RentalRepository,
-    gearRepository: GearRepository,
+    private val gearRepository: GearRepository,
     private val syncScheduler: SyncScheduler,
     private val saldo: SaldoStore,
     private val seenIncoming: SeenIncomingRentalsStore
@@ -92,11 +93,13 @@ class ActivityViewModel(
         loadIncomingRentals()
         viewModelScope.launch {
             rentalRepository.expireUnclaimed()
-                .onSuccess { count ->
-                    if (count > 0) {
-                        saldo.credit(count * PriceCalculator.DEPOSIT)
-                        feedbackMessage.value = "$count sewa tidak diambil sampai tanggal kembali dan dibatalkan otomatis. " +
-                            "Deposit ${formatRupiah(count * PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
+                .onSuccess { cancelledIds ->
+                    val creditedCount = cancelledIds.count { clientId ->
+                        saldo.creditOnce("cancel_refund_$clientId", PriceCalculator.DEPOSIT) != null
+                    }
+                    if (creditedCount > 0) {
+                        feedbackMessage.value = "$creditedCount sewa tidak diambil sampai tanggal kembali dan dibatalkan otomatis. " +
+                            "Deposit ${formatRupiah(creditedCount * PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
                     }
                 }
                 .onFailure { err -> errorMessage.value = err.message ?: "Gagal memeriksa sewa yang kedaluwarsa" }
@@ -122,7 +125,7 @@ class ActivityViewModel(
             rentalRepository.reviewReturn(clientId, approve, note)
                 .onSuccess {
                     feedbackMessage.value = if (approve) {
-                        "Pengembalian dikonfirmasi. Deposit penyewa diselesaikan sesuai laporan."
+                        "Pengembalian dikonfirmasi. Deposit penyewa dan pendapatan kamu diselesaikan."
                     } else {
                         "Laporan pengembalian disanggah. Deposit ditandai sengketa."
                     }
@@ -132,14 +135,39 @@ class ActivityViewModel(
         }
     }
 
+    fun resolveReturnDispute(clientId: String, refundAmount: Int, note: String? = null) {
+        viewModelScope.launch {
+            errorMessage.value = null
+            rentalRepository.resolveReturnDispute(clientId, refundAmount, note)
+                .onSuccess {
+                    feedbackMessage.value = "Sengketa selesai. Pengembalian deposit ${formatRupiah(refundAmount)} dicatat."
+                    loadIncomingRentals()
+                }
+                .onFailure { err -> errorMessage.value = err.message ?: "Gagal menyelesaikan sengketa" }
+        }
+    }
+
     private fun loadIncomingRentals() {
         viewModelScope.launch {
             rentalRepository.fetchIncomingRentals()
                 .onSuccess { rentals ->
                     incomingRentals.value = rentals
                     incomingError.value = null
+                    settleOwnerPayouts(rentals)
                 }
                 .onFailure { incomingError.value = "Butuh koneksi internet untuk melihat gear kamu yang disewa" }
+        }
+    }
+
+    /** Idempotently credits completed & confirmed owner rental income into Saldo GearHub. */
+    private suspend fun settleOwnerPayouts(rentals: List<Rental>) {
+        val settled = rentals.filter(OwnerEarningsCalculator::isSettledForOwner)
+        if (settled.isEmpty()) return
+        val gearsById = gearRepository.observeAll().first().associateBy { it.id }
+        for (rental in settled) {
+            val pricePerDay = gearsById[rental.gearId]?.pricePerDay ?: continue
+            val income = OwnerEarningsCalculator.rentalIncome(rental, pricePerDay)
+            saldo.creditOnce("owner_payout_${rental.clientId}", income)
         }
     }
 
@@ -147,8 +175,8 @@ class ActivityViewModel(
         viewModelScope.launch {
             errorMessage.value = null
             rentalRepository.cancelRental(rentalId)
-                .onSuccess {
-                    saldo.credit(PriceCalculator.DEPOSIT)
+                .onSuccess { clientId ->
+                    saldo.creditOnce("cancel_refund_$clientId", PriceCalculator.DEPOSIT)
                     feedbackMessage.value = "Sewa dibatalkan. Deposit ${formatRupiah(PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
                 }
                 .onFailure { err -> errorMessage.value = err.message ?: "Gagal membatalkan sewa" }

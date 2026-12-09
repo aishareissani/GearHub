@@ -1,14 +1,26 @@
 package org.umn.gearhub.data.sync
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import org.umn.gearhub.GearHubApp
 import org.umn.gearhub.data.local.GearEntity
 import org.umn.gearhub.data.local.RentalEntity
+import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.OwnerReview
+import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.SyncState
 import org.umn.gearhub.data.remote.GearRow
 import org.umn.gearhub.data.remote.RentalRow
+import org.umn.gearhub.data.repository.ConditionPhotoStage
+import org.umn.gearhub.util.DepositNotifier
+import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.PriceCalculator
+import org.umn.gearhub.util.SaldoStore
+import org.umn.gearhub.util.formatRupiah
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 
 /**
  * Background synchronization worker that reconciles the local Room database with Supabase.
@@ -60,20 +72,27 @@ class SyncWorker(
 
         return try {
             val currentUserId = auth.currentUserId()
+            val saldoStore = SaldoStore(applicationContext)
+            var hadPendingPhotoFailure = false
 
             pushPendingGears(gearDao, rentalDao, bookingDao, remote, media, currentUserId)
             if (currentUserId != null) {
-                pushPendingRentals(gearDao, rentalDao, bookingDao, remote, currentUserId)
+                hadPendingPhotoFailure = pushPendingRentals(db, gearDao, rentalDao, bookingDao, remote, media, saldoStore, currentUserId)
             }
 
             pullGears(gearDao, remote)
             pullBookings(bookingDao, remote)
             if (currentUserId != null) {
-                pullRentals(rentalDao, gearDao, remote, currentUserId)
+                pullRentals(rentalDao, gearDao, remote, saldoStore, currentUserId)
             }
 
-            syncManager.onSyncSucceeded()
-            Result.success()
+            if (hadPendingPhotoFailure) {
+                syncManager.onSyncFailed("Foto kondisi gagal diunggah; akan dicoba ulang otomatis")
+                if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
+            } else {
+                syncManager.onSyncSucceeded()
+                Result.success()
+            }
         } catch (e: Exception) {
             val message = e.message?.takeIf { it.isNotBlank() } ?: "Gagal menyinkronkan data ke server"
             syncManager.onSyncFailed("Sinkronisasi tertunda: $message")
@@ -125,12 +144,16 @@ class SyncWorker(
     }
 
     private suspend fun pushPendingRentals(
+        db: org.umn.gearhub.data.local.GearHubDatabase,
         gearDao: org.umn.gearhub.data.local.GearDao,
         rentalDao: org.umn.gearhub.data.local.RentalDao,
         bookingDao: org.umn.gearhub.data.local.BookingDao,
         remote: org.umn.gearhub.data.remote.SupabaseRemoteDataSource,
+        media: org.umn.gearhub.data.repository.MediaRepository,
+        saldoStore: SaldoStore,
         currentUserId: String
-    ) {
+    ): Boolean {
+        var hadPhotoUploadFailure = false
         val pending = rentalDao.getPending()
         for (entity in pending) {
             val state = SyncState.fromString(entity.syncState)
@@ -138,19 +161,92 @@ class SyncWorker(
                 PushOperation.UPSERT -> {
                     val gearServerId = resolveGearServerId(entity, gearDao) ?: continue
                     val row = RentalRow.fromEntity(entity, gearServerId, currentUserId)
-                    val saved = remote.upsertRental(row)
-                    val updatedEntity = entity.copy(
-                        serverId = saved.id ?: entity.serverId,
-                        gearId = gearServerId,
-                        userId = saved.userId ?: entity.userId ?: currentUserId,
-                        statusOverride = saved.status ?: entity.statusOverride,
-                        updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(saved.updatedAt)
-                            .takeIf { it > 0L } ?: entity.updatedAtMillis,
-                        syncState = SyncState.SYNCED.name
+                    val upsertResult = runCatching { remote.upsertRental(row) }
+                    if (upsertResult.isFailure) {
+                        val err = upsertResult.exceptionOrNull()
+                        if (entity.serverId == null && SyncConflictResolver.isPermanentRentalRejection(err?.message)) {
+                            compensateRejectedOfflineBooking(entity, gearDao, rentalDao, bookingDao, saldoStore, err?.message)
+                            continue
+                        }
+                        if (entity.serverId != null && SyncConflictResolver.isPermanentRentalRejection(err?.message)) {
+                            // Server rejected an illegal/stale local edit; let pullRentals reconcile authoritative state.
+                            db.withTransaction {
+                                val latest = rentalDao.getByClientId(entity.clientId)
+                                if (latest != null && latest.updatedAtMillis == entity.updatedAtMillis) {
+                                    rentalDao.upsert(latest.copy(syncState = SyncState.SYNCED.name))
+                                }
+                            }
+                            continue
+                        }
+                        throw err ?: IllegalStateException("Gagal menyinkronkan data sewa")
+                    }
+
+                    val (saved, serverMeta) = upsertResult.getOrThrow()
+                    val pickupUploaded = uploadPendingPhotos(
+                        clientId = entity.clientId,
+                        stage = ConditionPhotoStage.PICKUP,
+                        paths = entity.pendingPickupPhotos,
+                        media = media
                     )
-                    rentalDao.upsert(updatedEntity)
-                    // Server trigger now owns the booking row; drop the temporary local booking mirror.
-                    bookingDao.deleteByRentalClientId(entity.clientId)
+                    val returnUploaded = uploadPendingPhotos(
+                        clientId = entity.clientId,
+                        stage = ConditionPhotoStage.RETURN,
+                        paths = entity.pendingReturnPhotos,
+                        media = media
+                    )
+                    if (!pickupUploaded || !returnUploaded) {
+                        hadPhotoUploadFailure = true
+                    }
+                    val uploadedPickupSet = if (pickupUploaded) entity.pendingPickupPhotos.toSet() else emptySet()
+                    val uploadedReturnSet = if (returnUploaded) entity.pendingReturnPhotos.toSet() else emptySet()
+
+                    var reconciledPair: Pair<RentalEntity, RentalEntity>? = null
+                    db.withTransaction {
+                        val latest = rentalDao.getByClientId(entity.clientId) ?: return@withTransaction
+                        val remainingPickup = latest.pendingPickupPhotos.filterNot { it in uploadedPickupSet }
+                        val remainingReturn = latest.pendingReturnPhotos.filterNot { it in uploadedReturnSet }
+                        val hasConcurrentLocalEdit = latest.updatedAtMillis > entity.updatedAtMillis
+                        val nextSyncState = if (!hasConcurrentLocalEdit && remainingPickup.isEmpty() && remainingReturn.isEmpty()) {
+                            SyncState.SYNCED.name
+                        } else {
+                            SyncState.PENDING_UPSERT.name
+                        }
+                        val updatedEntity = if (hasConcurrentLocalEdit) {
+                            latest.copy(
+                                serverId = saved.id ?: latest.serverId,
+                                gearId = gearServerId,
+                                userId = saved.userId ?: latest.userId ?: currentUserId,
+                                ownerReview = serverMeta.ownerReview ?: latest.ownerReview,
+                                depositRefundAmount = serverMeta.depositRefundAmount ?: latest.depositRefundAmount,
+                                pendingPickupPhotos = remainingPickup,
+                                pendingReturnPhotos = remainingReturn,
+                                syncState = nextSyncState
+                            )
+                        } else {
+                            latest.copy(
+                                serverId = saved.id ?: latest.serverId,
+                                gearId = gearServerId,
+                                userId = saved.userId ?: latest.userId ?: currentUserId,
+                                statusOverride = saved.status ?: latest.statusOverride,
+                                depositStatus = saved.depositStatus ?: latest.depositStatus,
+                                depositRefundAmount = serverMeta.depositRefundAmount ?: latest.depositRefundAmount,
+                                returnNotes = saved.returnNotes ?: latest.returnNotes,
+                                ownerReview = serverMeta.ownerReview ?: latest.ownerReview,
+                                pendingPickupPhotos = remainingPickup,
+                                pendingReturnPhotos = remainingReturn,
+                                updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(saved.updatedAt)
+                                    .takeIf { it > 0L } ?: latest.updatedAtMillis,
+                                syncState = nextSyncState
+                            )
+                        }
+                        rentalDao.upsert(updatedEntity)
+                        // Server trigger now owns the booking row; drop the temporary local booking mirror.
+                        bookingDao.deleteByRentalClientId(entity.clientId)
+                        reconciledPair = updatedEntity to latest
+                    }
+                    reconciledPair?.let { (updated, before) ->
+                        reconcileRenterSettlement(updated, before, gearDao, saldoStore)
+                    }
                 }
                 PushOperation.DELETE_REMOTE -> {
                     remote.deleteRental(entity.clientId)
@@ -164,6 +260,71 @@ class SyncWorker(
                 PushOperation.SKIP -> Unit
             }
         }
+        return hadPhotoUploadFailure
+    }
+
+    private suspend fun uploadPendingPhotos(
+        clientId: String,
+        stage: ConditionPhotoStage,
+        paths: List<String>,
+        media: org.umn.gearhub.data.repository.MediaRepository
+    ): Boolean {
+        if (paths.isEmpty()) return true
+        return media.uploadStagedConditionPhotos(clientId, stage, paths).isSuccess
+    }
+
+    /**
+     * Compensating transaction when an offline-created rental is permanently rejected by the server
+     * (for example, another renter booked the overlapping dates first). Cancels the local row,
+     * removes the optimistic local booking, and refunds the exact Saldo GearHub amount debited.
+     */
+    private suspend fun compensateRejectedOfflineBooking(
+        entity: RentalEntity,
+        gearDao: org.umn.gearhub.data.local.GearDao,
+        rentalDao: org.umn.gearhub.data.local.RentalDao,
+        bookingDao: org.umn.gearhub.data.local.BookingDao,
+        saldoStore: SaldoStore,
+        reason: String?
+    ) {
+        val refundTotal = if (entity.paymentMethodId == 1) {
+            entity.paidAmount ?: run {
+                val gear = gearDao.getById(entity.gearId)
+                val days = ChronoUnit.DAYS.between(
+                    LocalDate.parse(entity.pickupDate),
+                    LocalDate.parse(entity.returnDate)
+                ).toInt().coerceAtLeast(1)
+                (gear?.pricePerDay ?: 0) * days + PriceCalculator.SERVICE_FEE + PriceCalculator.DEPOSIT
+            }
+        } else {
+            0
+        }
+        val cleanReason = reason?.takeIf { it.isNotBlank() } ?: "Tanggal sudah dibooking pengguna lain"
+        val note = buildString {
+            append("Booking offline dibatalkan otomatis: $cleanReason.")
+            if (refundTotal > 0) append(" Dana ${formatRupiah(refundTotal)} dikembalikan ke Saldo GearHub.")
+        }
+        rentalDao.upsert(
+            entity.copy(
+                statusOverride = RentalStatus.DIBATALKAN.name,
+                depositStatus = DepositStatus.REFUNDED.name,
+                depositRefundAmount = PriceCalculator.DEPOSIT,
+                returnNotes = note,
+                pendingPickupPhotos = emptyList(),
+                pendingReturnPhotos = emptyList(),
+                updatedAtMillis = System.currentTimeMillis(),
+                syncState = SyncState.SYNCED.name
+            )
+        )
+        bookingDao.deleteByRentalClientId(entity.clientId)
+        if (refundTotal > 0) {
+            saldoStore.creditOnce("booking_rejected_${entity.clientId}", refundTotal)
+        }
+        DepositNotifier.notify(
+            applicationContext,
+            entity.stableId,
+            "Booking offline dibatalkan",
+            note
+        )
     }
 
     private suspend fun resolveGearServerId(
@@ -236,6 +397,7 @@ class SyncWorker(
         rentalDao: org.umn.gearhub.data.local.RentalDao,
         gearDao: org.umn.gearhub.data.local.GearDao,
         remote: org.umn.gearhub.data.remote.SupabaseRemoteDataSource,
+        saldoStore: SaldoStore,
         currentUserId: String
     ) {
         val remoteRows = remote.fetchRentals(currentUserId)
@@ -243,17 +405,21 @@ class SyncWorker(
         val toUpsert = mutableListOf<RentalEntity>()
         val activeRemoteIds = mutableListOf<String>()
 
-        for (row in remoteRows) {
+        for ((row, serverMeta) in remoteRows) {
             val clientId = row.resolvedClientId()
             activeRemoteIds.add(clientId)
             val local = localByClientId[clientId]
             val remoteMillis = SyncConflictResolver.parseIsoInstantMillis(row.updatedAt)
 
-            if (local == null) {
+            val mergedEntity: RentalEntity? = if (local == null) {
                 if (!row.deleted) {
                     val gearClientId = gearDao.getById(row.gearId)?.clientId
-                    toUpsert.add(row.toEntity(gearClientId = gearClientId))
-                }
+                    row.toEntity(
+                        gearClientId = gearClientId,
+                        ownerReview = serverMeta.ownerReview,
+                        depositRefundAmount = serverMeta.depositRefundAmount
+                    )
+                } else null
             } else {
                 val winner = SyncConflictResolver.resolveLww(
                     localUpdatedAtMillis = local.updatedAtMillis,
@@ -263,15 +429,27 @@ class SyncWorker(
                 if (winner == MergeWinner.REMOTE) {
                     if (row.deleted) {
                         rentalDao.hardDeleteByClientId(clientId)
+                        null
                     } else {
-                        toUpsert.add(
-                            row.toEntity(
-                                existingLocalId = local.localId,
-                                gearClientId = local.gearClientId
-                            )
+                        val hasQueuedPhotos = local.pendingPickupPhotos.isNotEmpty() ||
+                            local.pendingReturnPhotos.isNotEmpty()
+                        row.toEntity(
+                            existingLocalId = local.localId,
+                            gearClientId = local.gearClientId,
+                            ownerReview = serverMeta.ownerReview,
+                            depositRefundAmount = serverMeta.depositRefundAmount ?: local.depositRefundAmount,
+                            paidAmount = local.paidAmount,
+                            pendingPickupPhotos = local.pendingPickupPhotos,
+                            pendingReturnPhotos = local.pendingReturnPhotos,
+                            syncState = if (hasQueuedPhotos) SyncState.PENDING_UPSERT else SyncState.SYNCED
                         )
                     }
-                }
+                } else null
+            }
+
+            if (mergedEntity != null) {
+                toUpsert.add(mergedEntity)
+                reconcileRenterSettlement(mergedEntity, local, gearDao, saldoStore)
             }
         }
 
@@ -282,6 +460,66 @@ class SyncWorker(
             rentalDao.deleteAllSynced()
         } else {
             rentalDao.deleteSyncedNotIn(activeRemoteIds)
+        }
+    }
+
+    /**
+     * Releases escrow deposit refunds to the renter's wallet idempotently once the server marks the
+     * return APPROVED or RESOLVED (or cancels an unclaimed rental), and notifies on owner disputes.
+     */
+    private suspend fun reconcileRenterSettlement(
+        merged: RentalEntity,
+        previous: RentalEntity?,
+        gearDao: org.umn.gearhub.data.local.GearDao,
+        saldoStore: SaldoStore
+    ) {
+        val rental = merged.toRental()
+        val gearName = gearDao.getById(rental.gearId)?.name ?: "gear"
+
+        if (rental.status == RentalStatus.SELESAI &&
+            previous != null &&
+            DepositPolicy.isNewlyReleasedReturn(OwnerReview.fromStringOrNull(previous.ownerReview), rental.ownerReview)
+        ) {
+            val refund = DepositPolicy.releasableRefundAmount(rental)
+            if (refund > 0) {
+                val credited = saldoStore.creditOnce("deposit_refund_${rental.clientId}", refund)
+                if (credited != null) {
+                    val title = if (rental.ownerReview == OwnerReview.RESOLVED) {
+                        "Sengketa selesai · deposit dicairkan"
+                    } else {
+                        "Pengembalian dikonfirmasi pemilik"
+                    }
+                    DepositNotifier.notify(
+                        applicationContext,
+                        rental.id,
+                        title,
+                        "Deposit ${formatRupiah(refund)} untuk $gearName sudah masuk ke Saldo GearHub."
+                    )
+                }
+            }
+        } else if (rental.ownerReview == OwnerReview.DISPUTED &&
+            previous?.ownerReview != OwnerReview.DISPUTED.name
+        ) {
+            DepositNotifier.notify(
+                applicationContext,
+                rental.id,
+                "Pengembalian disanggah pemilik",
+                "Pemilik menyanggah laporan pengembalian $gearName. Cek rincian deposit di Aktivitas."
+            )
+        } else if (rental.status == RentalStatus.DIBATALKAN &&
+            rental.depositStatus == DepositStatus.REFUNDED &&
+            previous != null &&
+            previous.statusOverride != RentalStatus.DIBATALKAN.name
+        ) {
+            val credited = saldoStore.creditOnce("cancel_refund_${rental.clientId}", PriceCalculator.DEPOSIT)
+            if (credited != null) {
+                DepositNotifier.notify(
+                    applicationContext,
+                    rental.id,
+                    "Sewa dibatalkan otomatis",
+                    "Deposit ${formatRupiah(PriceCalculator.DEPOSIT)} untuk $gearName dikembalikan ke Saldo GearHub."
+                )
+            }
         }
     }
 

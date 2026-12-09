@@ -12,6 +12,8 @@ import java.util.UUID
 /**
  * Handles local photo staging (for offline-first uploads) and remote Supabase Storage uploads.
  */
+enum class ConditionPhotoStage { PICKUP, RETURN }
+
 class MediaRepository(
     context: Context,
     private val remote: SupabaseRemoteDataSource
@@ -57,15 +59,48 @@ class MediaRepository(
             }
         }
 
-    suspend fun uploadConditionPhotos(rentalId: Int, uris: List<Uri>): Result<List<String>> =
+    /**
+     * Uploads condition photos and links their URLs to the rental for [stage], so the owner can see
+     * them. Fails when the rental has not reached the server yet.
+     */
+    suspend fun uploadConditionPhotos(
+        rentalClientId: String,
+        stage: ConditionPhotoStage,
+        uris: List<Uri>
+    ): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                uris.mapIndexed { index, uri ->
+                val urls = uris.mapIndexed { index, uri ->
                     val bytes = appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                         ?: throw IllegalStateException("Gagal membaca foto kondisi ke-${index + 1}")
-                    val fileName = "condition_${rentalId}_${index}_${System.currentTimeMillis()}.jpg"
+                    val fileName = "condition_${rentalClientId}_${stage.name.lowercase()}_${index}_${System.currentTimeMillis()}.jpg"
                     remote.uploadImage("conditions", fileName, bytes)
                 }
+                remote.addConditionPhotos(rentalClientId, stage.name, urls)
+                urls
+            }
+        }
+
+    /**
+     * Uploads previously staged local condition photo files, links them to the rental via RPC, and
+     * deletes the temporary local files only after the server confirms the link.
+     */
+    suspend fun uploadStagedConditionPhotos(
+        rentalClientId: String,
+        stage: ConditionPhotoStage,
+        localPaths: List<String>
+    ): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val existingFiles = localPaths.map(::File).filter(File::exists)
+                if (existingFiles.isEmpty()) return@runCatching emptyList()
+                val urls = existingFiles.mapIndexed { index, file ->
+                    val fileName = "condition_${rentalClientId}_${stage.name.lowercase()}_${index}_${System.currentTimeMillis()}.jpg"
+                    remote.uploadImage("conditions", fileName, file.readBytes())
+                }
+                remote.addConditionPhotos(rentalClientId, stage.name, urls)
+                existingFiles.forEach { it.delete() }
+                urls
             }
         }
 

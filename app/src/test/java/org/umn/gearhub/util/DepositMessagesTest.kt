@@ -35,4 +35,18 @@ class DepositMessagesTest {
         assertTrue(notes.contains("Potongan deposit: " + formatRupiah(25_000)))
         assertTrue(notes.endsWith("Catatan: baterai hilang"))
     }
+
+    @Test
+    fun pendingOwnerReview_explainsEscrowHoldWithoutImmediateBalance() {
+        val settlement = DepositPolicy.settle(ReturnCondition.GOOD, items, emptyList())
+        val message = DepositMessages.resultMessage(
+            condition = ReturnCondition.GOOD,
+            settlement = settlement,
+            balance = null,
+            pendingOwnerReview = true
+        )
+        assertTrue(message.contains("menunggu konfirmasi pemilik"))
+        assertTrue(message.contains("48 jam"))
+        assertFalse(message.contains("Saldo saat ini"))
+    }
 }

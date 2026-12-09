@@ -65,6 +65,27 @@ object SyncConflictResolver {
         existsInRemote: Boolean
     ): Boolean = localSyncState == SyncState.SYNCED && !existsInRemote
 
+    /**
+     * Identifies deterministic server-side business rejections (booking overlap, self-rental,
+     * out-of-window dates, illegal state transition) where retrying will never succeed and a local
+     * compensating action is required instead.
+     */
+    fun isPermanentRentalRejection(errorMessage: String?): Boolean {
+        if (errorMessage.isNullOrBlank()) return false
+        val lower = errorMessage.lowercase()
+        return PERMANENT_REJECTION_PATTERNS.any { lower.contains(it) }
+    }
+
+    private val PERMANENT_REJECTION_PATTERNS = listOf(
+        "sudah dibooking",
+        "milikmu sendiri",
+        "di luar jadwal ketersediaan",
+        "gear tidak ditemukan",
+        "transisi status sewa",
+        "hanya bisa ditandai selesai",
+        "tidak bisa diubah"
+    )
+
     fun parseIsoInstantMillis(isoTimestamp: String?): Long {
         if (isoTimestamp.isNullOrBlank()) return 0L
         return runCatching { Instant.parse(isoTimestamp).toEpochMilli() }

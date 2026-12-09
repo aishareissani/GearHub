@@ -97,4 +97,16 @@ class SyncConflictResolverTest {
         assertEquals(a, b)
         assertTrue(a != c)
     }
+
+    @Test
+    fun isPermanentRentalRejection_matchesBusinessErrorsAndIgnoresTransientNetworkErrors() {
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Gear sudah dibooking pada tanggal tersebut"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Kamu tidak bisa menyewa gear milikmu sendiri"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Tanggal sewa di luar jadwal ketersediaan gear"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Transisi status sewa dari MENUNGGU ke SELESAI tidak diizinkan"))
+        assertTrue(SyncConflictResolver.isPermanentRentalRejection("Sewa yang sedang berlangsung hanya bisa ditandai selesai"))
+        assertFalse(SyncConflictResolver.isPermanentRentalRejection("Unable to resolve host"))
+        assertFalse(SyncConflictResolver.isPermanentRentalRejection("SocketTimeoutException"))
+        assertFalse(SyncConflictResolver.isPermanentRentalRejection(null))
+    }
 }
