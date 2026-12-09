@@ -105,7 +105,12 @@ fun RegisterScreen(
             )
         },
         actions = {
-            AuthButton(text = "Daftar", isLoading = isLoading, onClick = submit)
+            AuthButton(
+                text = "Daftar",
+                isLoading = isLoading,
+                enabled = isValid,
+                onClick = submit
+            )
             AuthSwitchPrompt(
                 prompt = "Sudah punya akun?",
                 action = "Login",

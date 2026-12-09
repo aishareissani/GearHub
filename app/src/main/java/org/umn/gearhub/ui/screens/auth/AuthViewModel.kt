@@ -44,7 +44,9 @@ class AuthViewModel(
     }
 
     fun login(user: User) {
-        _currentUser.value = user
+        prefs.edit().putString("user_email", user.email).apply()
+        val balance = prefs.getInt("balance_${user.email}", 250_000)
+        _currentUser.value = user.copy(balance = balance)
         _currentUserId.value = authRepository.currentUserId()
         _isVerified.value = prefs.getBoolean("verified_${user.email}", false)
         syncScheduler.enqueueSync()

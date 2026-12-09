@@ -147,6 +147,8 @@ data class RentalRow(
     @SerialName("payment_method_id") val paymentMethodId: Int,
     @SerialName("user_id") val userId: String? = null,
     val status: String? = null,
+    @SerialName("deposit_status") val depositStatus: String? = null,
+    @SerialName("return_notes") val returnNotes: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
     val deleted: Boolean = false
 ) {
@@ -181,6 +183,8 @@ data class RentalRow(
             returnDate = returnDate,
             paymentMethodId = paymentMethodId,
             statusOverride = status,
+            depositStatus = depositStatus,
+            returnNotes = returnNotes,
             updatedAtMillis = SyncConflictResolver.parseIsoInstantMillis(updatedAt),
             syncState = SyncState.SYNCED.name,
             deleted = deleted
@@ -197,6 +201,8 @@ data class RentalRow(
             paymentMethodId = entity.paymentMethodId,
             userId = entity.userId ?: userId,
             status = entity.statusOverride,
+            depositStatus = entity.depositStatus,
+            returnNotes = entity.returnNotes,
             updatedAt = SyncConflictResolver.formatIsoInstant(entity.updatedAtMillis),
             deleted = entity.deleted
         )
