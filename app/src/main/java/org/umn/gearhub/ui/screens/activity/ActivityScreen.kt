@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
@@ -383,11 +384,11 @@ private fun RentalCard(
     val subline = when (rental.status) {
         RentalStatus.BERLANGSUNG -> badge.text
         RentalStatus.MENUNGGU -> "Ambil gear lalu lakukan cek kondisi"
-        RentalStatus.SELESAI -> "Sudah dikembalikan"
-        RentalStatus.DIBATALKAN -> "Sewa dibatalkan"
+        RentalStatus.SELESAI -> rental.depositStatus?.let { "Sudah dikembalikan · ${it.label}" } ?: "Sudah dikembalikan"
+        RentalStatus.DIBATALKAN -> rental.depositStatus?.let { "Sewa dibatalkan · ${it.label}" } ?: "Sewa dibatalkan"
     }
     val sublineColor = when {
-        overdue || cancelled -> colors.error
+        overdue || cancelled || rental.depositStatus == DepositStatus.DISPUTED -> colors.error
         rental.status == RentalStatus.SELESAI -> colors.outline
         else -> colors.onSurfaceVariant
     }
@@ -395,6 +396,14 @@ private fun RentalCard(
         RentalStatus.MENUNGGU -> "Cek kondisi"
         RentalStatus.BERLANGSUNG -> "Kembalikan"
         RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> "Sewa lagi"
+    }
+    var showDepositDetails by rememberSaveable(rental.clientId) { mutableStateOf(false) }
+    if (showDepositDetails) {
+        DepositDetailsDialog(
+            status = rental.depositStatus,
+            notes = rental.returnNotes.orEmpty(),
+            onDismiss = { showDepositDetails = false }
+        )
     }
     val actionContainer = if (rental.status == RentalStatus.MENUNGGU) colors.secondary else colors.surfaceVariant
     val actionContent = if (rental.status == RentalStatus.MENUNGGU) colors.onSecondary else colors.onSurface
@@ -528,8 +537,19 @@ private fun RentalCard(
             )
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                if (!rental.returnNotes.isNullOrBlank()) {
+                    TextButton(
+                        onClick = { showDepositDetails = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text("Rincian deposit", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
                 if (rental.status == RentalStatus.MENUNGGU) {
                     OutlinedButton(
                         onClick = onCancelClick,
@@ -561,6 +581,28 @@ private fun RentalCard(
             }
         }
     }
+}
+
+@Composable
+private fun DepositDetailsDialog(
+    status: DepositStatus?,
+    notes: String,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(status?.label ?: "Rincian deposit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                notes.split(". ").map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }.forEach { line ->
+                    Text(line, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
+        }
+    )
 }
 
 @Preview(showBackground = true, heightDp = 800)

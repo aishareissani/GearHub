@@ -1,6 +1,8 @@
 package org.umn.gearhub.ui.screens.condition
 
+import android.Manifest
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -25,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,22 +56,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.ui.components.PrimaryButton
 import org.umn.gearhub.ui.screens.addgear.dashedBorder
 import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.util.DepositMessages
+import org.umn.gearhub.util.DepositNotifier
+import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.DepositSettlement
+import org.umn.gearhub.util.ReturnCondition
+import org.umn.gearhub.util.formatRupiah
 
 @Composable
 fun ConditionScreen(
     rentalId: Int,
     uiState: ConditionUiState,
     onBack: () -> Unit,
-    onConfirmCondition: (List<Uri>, String?, String?) -> Unit,
+    onConfirmCondition: (List<Uri>, ReturnCondition, List<String>, String) -> Unit,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -78,14 +92,26 @@ fun ConditionScreen(
     var imageUriStrings by rememberSaveable(rentalId) { mutableStateOf(emptyList<String>()) }
     val imageUris = imageUriStrings.map { Uri.parse(it) }
 
+    val isReturn = uiState.rental?.status == RentalStatus.BERLANGSUNG
+    val coreItem = DepositPolicy.coreItem(includedItems)
+
     var checkedMap by rememberSaveable(rentalId, includedItems) {
         mutableStateOf(includedItems.associateWith { true })
     }
-    var conditionGood by rememberSaveable { mutableStateOf(true) }
+    var condition by rememberSaveable { mutableStateOf(ReturnCondition.GOOD) }
     var notes by rememberSaveable { mutableStateOf("") }
 
-    val canConfirm = imageUris.isNotEmpty() &&
-        (includedItems.isEmpty() || checkedMap.values.any { it })
+    val missingItems = includedItems.filter { checkedMap[it] == false }
+    val canConfirm = imageUris.isNotEmpty()
+
+    val submit = {
+        wasReturn = isReturn
+        onConfirmCondition(imageUris, condition, missingItems, notes)
+    }
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { submit() }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -189,18 +215,15 @@ fun ConditionScreen(
                         )
                     }
                     PrimaryButton(
-                        text = "Konfirmasi kondisi",
+                        text = if (isReturn) "Konfirmasi pengembalian" else "Konfirmasi kondisi",
                         onClick = {
-                            wasReturn = uiState.rental?.status == org.umn.gearhub.data.model.RentalStatus.BERLANGSUNG
-                            val hasDamage = !conditionGood
-                            val missingItems = checkedMap.filter { !it.value }.keys.toList()
-                            val depositStatus = if (hasDamage || missingItems.isNotEmpty()) "FORFEITED" else "REFUNDED"
-                            val returnNotesSummary = buildString {
-                                append(if (hasDamage) "Kondisi: Ada kerusakan. " else "Kondisi: Baik. ")
-                                if (missingItems.isNotEmpty()) append("Kelengkapan kurang: ${missingItems.joinToString(", ")}. ")
-                                if (notes.isNotBlank()) append("Catatan: $notes")
+                            if (isReturn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !DepositNotifier.canPost(context)
+                            ) {
+                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                submit()
                             }
-                            onConfirmCondition(imageUris, depositStatus, returnNotesSummary)
                         },
                         enabled = canConfirm,
                         isLoading = uiState.isUploading,
@@ -233,7 +256,8 @@ fun ConditionScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "Pastikan kondisi gear sesuai sebelum dibawa",
+                        if (isReturn) "Cek kelengkapan dan kondisi sebelum dikembalikan"
+                        else "Pastikan kondisi gear sesuai sebelum dibawa",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -329,13 +353,20 @@ fun ConditionScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
+                        if (isReturn) {
+                            Text(
+                                "Hapus centang pada item yang tidak dikembalikan",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         includedItems.forEach { item ->
                             val isChecked = checkedMap[item] ?: true
-                            ChoiceRow(
-                                text = item,
-                                selected = isChecked,
-                                onClick = {
-                                    checkedMap = checkedMap.toMutableMap().apply { put(item, !isChecked) }
+                            CheckRow(
+                                text = if (item == coreItem) "$item (item utama)" else item,
+                                checked = isChecked,
+                                onCheckedChange = { checked ->
+                                    checkedMap = checkedMap + (item to checked)
                                 }
                             )
                         }
@@ -348,15 +379,20 @@ fun ConditionScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
-                    ChoiceRow(
-                        text = "Baik",
-                        selected = conditionGood,
-                        onClick = { conditionGood = true }
-                    )
-                    ChoiceRow(
-                        text = "Ada kerusakan",
-                        selected = !conditionGood,
-                        onClick = { conditionGood = false }
+                    ReturnCondition.entries.forEach { option ->
+                        ChoiceRow(
+                            text = option.label,
+                            hint = option.hint,
+                            selected = condition == option,
+                            onClick = { condition = option }
+                        )
+                    }
+                }
+
+                if (isReturn) {
+                    DepositEstimateCard(
+                        condition = condition,
+                        settlement = DepositPolicy.settle(condition, includedItems, missingItems)
                     )
                 }
 
@@ -398,7 +434,8 @@ fun ConditionScreen(
 private fun ChoiceRow(
     text: String,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    hint: String? = null
 ) {
     Row(
         modifier = Modifier
@@ -409,9 +446,97 @@ private fun ChoiceRow(
     ) {
         RadioMark(selected = selected)
         Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            hint?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckRow(
+    text: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, onValueChange = onCheckedChange, role = Role.Checkbox),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Spacer(Modifier.width(10.dp))
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodyMedium,
+            textDecoration = if (checked) null else TextDecoration.LineThrough,
+            color = if (checked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun DepositEstimateCard(
+    condition: ReturnCondition,
+    settlement: DepositSettlement
+) {
+    val disputed = settlement.status == DepositStatus.DISPUTED
+    val colors = MaterialTheme.colorScheme
+    val textColor = if (disputed) colors.onErrorContainer else colors.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (disputed) colors.errorContainer else colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                "Estimasi deposit",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (disputed) colors.onErrorContainer else colors.onSurface
+            )
+            DepositLine("Deposit ditahan sejak pembayaran", formatRupiah(settlement.deposit), disputed)
+            DepositMessages.deductionBreakdown(condition, settlement).forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodySmall, color = textColor)
+            }
+            DepositLine("Potongan", "-${formatRupiah(settlement.deduction)}", disputed)
+            HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
+            DepositLine("Kembali ke Saldo GearHub", formatRupiah(settlement.refund), disputed, emphasize = true)
+            if (settlement.ownerWillContact) {
+                Text(
+                    if (disputed) "Status sewa akan masuk Sengketa. Pemilik akan menghubungi kamu."
+                    else "Pemilik akan menghubungi kamu terkait kelengkapan yang kurang.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = textColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DepositLine(label: String, value: String, onError: Boolean, emphasize: Boolean = false) {
+    val color = if (onError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurface
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = color)
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+            color = color
         )
     }
 }
@@ -455,7 +580,7 @@ private fun ConditionScreenPreview() {
             rentalId = 1,
             uiState = ConditionUiState(),
             onBack = {},
-            onConfirmCondition = { _, _, _ -> },
+            onConfirmCondition = { _, _, _, _ -> },
             onConfirm = {}
         )
     }

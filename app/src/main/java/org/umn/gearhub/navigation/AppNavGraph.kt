@@ -29,6 +29,8 @@ import androidx.navigation.navArgument
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
+import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.SaldoStore
 import org.umn.gearhub.ui.animation.LocalSharedTransitionScope
 import org.umn.gearhub.ui.animation.ProvideNavAnimatedScope
 import org.umn.gearhub.ui.components.BottomNavBar
@@ -318,7 +320,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
 
                 composable(Routes.ACTIVITY) {
                     val activityViewModel = gearHubViewModel { c ->
-                        ActivityViewModel(c.rentalRepository, c.gearRepository, c.syncManager)
+                        ActivityViewModel(c.rentalRepository, c.gearRepository, c.syncManager, SaldoStore(c.context))
                     }
                     val activityUiState by activityViewModel.uiState.collectAsState()
                     ActivityScreen(
@@ -378,7 +380,10 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     )
                 }
                 composable(Routes.PROFILE) {
+                    val rentalsFlow = remember { container.rentalRepository.observeAll() }
+                    val rentals by rentalsFlow.collectAsState(initial = emptyList())
                     ProfileScreen(
+                        heldDeposit = DepositPolicy.heldAmount(rentals),
                         currentUser = currentUser,
                         isVerified = isVerified,
                         syncState = syncState,

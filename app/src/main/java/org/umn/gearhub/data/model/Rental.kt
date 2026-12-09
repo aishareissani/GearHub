@@ -14,6 +14,23 @@ enum class RentalStatus(val label: String) {
     }
 }
 
+/**
+ * Lifecycle of the deposit. It is held from payment (a null status on an active rental) until the
+ * return check settles it.
+ */
+enum class DepositStatus(val label: String) {
+    REFUNDED("Deposit dikembalikan"),
+    PARTIAL("Deposit dipotong sebagian"),
+    DISPUTED("Sengketa deposit"),
+
+    /** Written by builds before partial settlement existed: the whole deposit was kept. */
+    FORFEITED("Deposit ditahan");
+
+    companion object {
+        fun fromStringOrNull(value: String?): DepositStatus? = entries.firstOrNull { it.name == value }
+    }
+}
+
 data class Rental(
     val id: Int,
     val gearId: Int,
@@ -23,7 +40,9 @@ data class Rental(
     val paymentMethodId: Int = 1,
     val statusOverride: RentalStatus? = null,
     val syncState: SyncState = SyncState.SYNCED,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val depositStatus: DepositStatus? = null,
+    val returnNotes: String? = null
 ) {
     val status: RentalStatus
         get() {

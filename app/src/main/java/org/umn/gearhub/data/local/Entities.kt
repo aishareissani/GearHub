@@ -7,6 +7,7 @@ import androidx.room.TypeConverter
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.umn.gearhub.data.model.Booking
+import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.model.Rental
@@ -118,7 +119,9 @@ data class RentalEntity(
         paymentMethodId = paymentMethodId,
         statusOverride = RentalStatus.fromStringOrNull(statusOverride),
         syncState = SyncState.fromString(syncState),
-        updatedAtMillis = updatedAtMillis
+        updatedAtMillis = updatedAtMillis,
+        depositStatus = DepositStatus.fromStringOrNull(depositStatus),
+        returnNotes = returnNotes
     )
 }
 
