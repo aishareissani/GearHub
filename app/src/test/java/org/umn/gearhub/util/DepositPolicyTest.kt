@@ -1,0 +1,112 @@
+package org.umn.gearhub.util
+
+import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.Rental
+import org.umn.gearhub.data.model.RentalStatus
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DepositPolicyTest {
+    private val items = listOf("GoPro Unit", "Tripod Mount", "Battery", "Charger", "Carrying Bag", "MicroSD")
+
+    @Test
+    fun goodConditionAndComplete_refundsFullDeposit() {
+        val result = DepositPolicy.settle(ReturnCondition.GOOD, items, emptyList())
+        assertEquals(DepositStatus.REFUNDED, result.status)
+        assertEquals(0, result.deduction)
+        assertEquals(100_000, result.refund)
+        assertFalse(result.ownerWillContact)
+    }
+
+    @Test
+    fun minorDamage_cutsHalf() {
+        val result = DepositPolicy.settle(ReturnCondition.MINOR_DAMAGE, items, emptyList())
+        assertEquals(DepositStatus.PARTIAL, result.status)
+        assertEquals(50_000, result.deduction)
+        assertEquals(50_000, result.refund)
+    }
+
+    @Test
+    fun missingAccessoryInGoodCondition_cutsPerItemAndAsksOwnerToContact() {
+        val result = DepositPolicy.settle(ReturnCondition.GOOD, items, listOf("Battery", "Charger"))
+        assertEquals(DepositStatus.PARTIAL, result.status)
+        assertEquals(50_000, result.deduction)
+        assertEquals(50_000, result.refund)
+        assertEquals(listOf("Battery", "Charger"), result.missingItems)
+        assertTrue(result.ownerWillContact)
+    }
+
+    @Test
+    fun manyMissingItems_capAtDeposit() {
+        val result = DepositPolicy.settle(ReturnCondition.MINOR_DAMAGE, items, items.drop(1))
+        assertEquals(DepositStatus.PARTIAL, result.status)
+        assertEquals(100_000, result.deduction)
+        assertEquals(0, result.refund)
+    }
+
+    @Test
+    fun missingCoreItem_holdsEverythingAndDisputes() {
+        val result = DepositPolicy.settle(ReturnCondition.GOOD, items, listOf("GoPro Unit"))
+        assertEquals(DepositStatus.DISPUTED, result.status)
+        assertEquals(100_000, result.deduction)
+        assertTrue(result.coreItemMissing)
+        assertTrue(result.ownerWillContact)
+    }
+
+    @Test
+    fun majorDamage_holdsEverythingAndDisputes() {
+        val result = DepositPolicy.settle(ReturnCondition.MAJOR_DAMAGE, items, emptyList())
+        assertEquals(DepositStatus.DISPUTED, result.status)
+        assertEquals(0, result.refund)
+        assertFalse(result.coreItemMissing)
+    }
+
+    @Test
+    fun unknownMissingNames_areIgnored() {
+        val result = DepositPolicy.settle(ReturnCondition.GOOD, items, listOf("Not in list"))
+        assertEquals(DepositStatus.REFUNDED, result.status)
+        assertTrue(result.missingItems.isEmpty())
+    }
+
+    @Test
+    fun heldAmount_countsActiveAndDisputedRentals() {
+        val today = LocalDate.now()
+        fun rental(id: Int, status: RentalStatus, deposit: DepositStatus? = null) =
+            Rental(id, 1, today, today.plusDays(1), statusOverride = status, depositStatus = deposit)
+        val rentals = listOf(
+            rental(1, RentalStatus.MENUNGGU),
+            rental(2, RentalStatus.BERLANGSUNG),
+            rental(3, RentalStatus.SELESAI, DepositStatus.DISPUTED),
+            rental(4, RentalStatus.SELESAI, DepositStatus.PARTIAL),
+            rental(5, RentalStatus.DIBATALKAN)
+        )
+        assertEquals(300_000, DepositPolicy.heldAmount(rentals))
+    }
+
+    @Test
+    fun heldAmount_skipsRentalsNeverPickedUpBeforeReturnDate() {
+        val today = LocalDate.of(2026, 12, 9)
+        val expired = Rental(1, 1, today.minusDays(5), today.minusDays(1), statusOverride = RentalStatus.MENUNGGU)
+        val upcoming = Rental(2, 1, today.plusDays(1), today.plusDays(3), statusOverride = RentalStatus.MENUNGGU)
+        assertEquals(100_000, DepositPolicy.heldAmount(listOf(expired, upcoming), today))
+    }
+
+    @Test
+    fun isUnclaimedPastReturn_onlyForWaitingRentalsAfterReturnDate() {
+        val today = LocalDate.of(2026, 12, 9)
+        fun rental(status: RentalStatus, returnDate: LocalDate) =
+            Rental(1, 1, returnDate.minusDays(2), returnDate, statusOverride = status)
+        assertTrue(DepositPolicy.isUnclaimedPastReturn(rental(RentalStatus.MENUNGGU, today.minusDays(1)), today))
+        assertFalse(DepositPolicy.isUnclaimedPastReturn(rental(RentalStatus.MENUNGGU, today), today))
+        assertFalse(DepositPolicy.isUnclaimedPastReturn(rental(RentalStatus.BERLANGSUNG, today.minusDays(1)), today))
+    }
+
+    @Test
+    fun gearWithoutChecklist_onlyConditionMatters() {
+        val result = DepositPolicy.settle(ReturnCondition.MINOR_DAMAGE, emptyList(), emptyList())
+        assertEquals(50_000, result.deduction)
+    }
+}

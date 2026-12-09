@@ -2,11 +2,14 @@ package org.umn.gearhub.data.repository
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.umn.gearhub.data.local.BookingDao
 import org.umn.gearhub.data.local.BookingEntity
 import org.umn.gearhub.data.local.GearDao
 import org.umn.gearhub.data.local.RentalDao
 import org.umn.gearhub.data.local.RentalEntity
+import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.SyncState
@@ -14,6 +17,7 @@ import org.umn.gearhub.data.sync.DeleteAction
 import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.BookingAvailability
+import org.umn.gearhub.util.DepositPolicy
 import java.time.LocalDate
 import java.util.UUID
 
@@ -29,6 +33,9 @@ class RentalRepository(
     private val authRepository: AuthRepository,
     private val syncScheduler: SyncScheduler
 ) {
+    /** Serializes deposit refunds so a rental is never refunded twice. */
+    private val depositMutex = Mutex()
+
     fun observeAll(): Flow<List<Rental>> =
         rentalDao.observeActive().map { entities -> entities.map(RentalEntity::toRental) }
 
@@ -118,15 +125,51 @@ class RentalRepository(
     suspend fun cancelRental(rentalId: Int): Result<Unit> = runCatching {
         val existing = rentalDao.getById(rentalId)
             ?: throw IllegalStateException("Data sewa tidak ditemukan")
+        depositMutex.withLock {
+            val current = rentalDao.getById(rentalId) ?: existing
+            if (current.toRental().status != RentalStatus.MENUNGGU) {
+                throw IllegalStateException("Sewa ini sudah tidak bisa dibatalkan")
+            }
+            cancelWithRefund(current, returnNotes = null)
+        }
+        syncScheduler.enqueueSync()
+    }
+
+    /**
+     * Cancels rentals that were never picked up before their return date and refunds their deposit.
+     * Returns how many rentals were cancelled.
+     */
+    suspend fun expireUnclaimed(today: LocalDate = LocalDate.now()): Result<Int> = runCatching {
+        val cancelled = depositMutex.withLock {
+            val expired = rentalDao.getAllIncludingDeleted().filter { entity ->
+                !entity.deleted && DepositPolicy.isUnclaimedPastReturn(entity.toRental(), today)
+            }
+            // Each rental is written on its own; one that fails stays waiting and is retried next time,
+            // so the returned count matches exactly the deposits that need crediting.
+            expired.count { entity ->
+                runCatching {
+                    cancelWithRefund(
+                        entity,
+                        returnNotes = "Gear tidak diambil sampai tanggal kembali. Sewa dibatalkan otomatis dan deposit dikembalikan."
+                    )
+                }.isSuccess
+            }
+        }
+        if (cancelled > 0) syncScheduler.enqueueSync()
+        cancelled
+    }
+
+    private suspend fun cancelWithRefund(existing: RentalEntity, returnNotes: String?) {
         rentalDao.upsert(
             existing.copy(
                 statusOverride = RentalStatus.DIBATALKAN.name,
+                depositStatus = DepositStatus.REFUNDED.name,
+                returnNotes = returnNotes ?: existing.returnNotes,
                 updatedAtMillis = System.currentTimeMillis(),
                 syncState = SyncState.PENDING_UPSERT.name
             )
         )
         bookingDao.deleteByRentalClientId(existing.clientId)
-        syncScheduler.enqueueSync()
     }
 
     suspend fun deleteRental(rentalId: Int): Result<Unit> = runCatching {

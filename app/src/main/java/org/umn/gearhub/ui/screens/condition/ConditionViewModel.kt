@@ -1,7 +1,6 @@
 package org.umn.gearhub.ui.screens.condition
 
 import android.app.Application
-import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,7 +17,11 @@ import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.MediaRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.data.sync.SyncScheduler
-import org.umn.gearhub.util.formatRupiah
+import org.umn.gearhub.util.DepositMessages
+import org.umn.gearhub.util.DepositNotifier
+import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.ReturnCondition
+import org.umn.gearhub.util.SaldoStore
 
 data class ConditionUiState(
     val rental: Rental? = null,
@@ -47,7 +50,7 @@ class ConditionViewModel(
     private val syncScheduler: SyncScheduler
 ) : AndroidViewModel(application) {
 
-    private val prefs = application.applicationContext.getSharedPreferences("gearhub_user_prefs", Context.MODE_PRIVATE)
+    private val saldo = SaldoStore(application)
 
     private val isUploading = MutableStateFlow(false)
     private val isSuccess = MutableStateFlow(false)
@@ -92,7 +95,12 @@ class ConditionViewModel(
         initialValue = ConditionUiState()
     )
 
-    fun confirmCondition(imageUris: List<Uri>, depositStatus: String? = null, notes: String? = null) {
+    fun confirmCondition(
+        imageUris: List<Uri>,
+        condition: ReturnCondition,
+        missingItems: List<String>,
+        notes: String
+    ) {
         if (isUploading.value) return
         viewModelScope.launch {
             isUploading.value = true
@@ -108,41 +116,41 @@ class ConditionViewModel(
                 uploadWarning.value = "Mode offline: status sewa disimpan lokal dan akan disinkronkan saat online."
             }
 
-            val rental = uiState.value.rental
-            val isReturn = rental?.status == RentalStatus.BERLANGSUNG
-
-            val email = prefs.getString("user_email", null)
-            val currentBal = if (email != null) prefs.getInt("balance_$email", 250_000) else 250_000
-
-            val finalMsg = if (isReturn) {
-                if (depositStatus == "REFUNDED") {
-                    if (email != null) {
-                        prefs.edit().putInt("balance_$email", currentBal + 100_000).apply()
-                    }
-                    "Gear telah dikembalikan ke pemilik dan status sewa menjadi Selesai.\n\nDeposit Rp100.000 dikembalikan sepenuhnya ke saldo Anda.\nSaldo saat ini: ${formatRupiah(currentBal + 100_000)}"
-                } else {
-                    "Gear telah dikembalikan ke pemilik dan status sewa menjadi Selesai.\n\nPerhatian: Karena ditemukan kerusakan atau kelengkapan tidak lengkap, deposit Rp100.000 disita penuh.\nSisa saldo Anda: ${formatRupiah(currentBal)}"
+            val state = uiState.value
+            val result = if (state.rental?.status == RentalStatus.BERLANGSUNG) {
+                settleReturn(state.gear, condition, missingItems, notes)
+            } else {
+                rentalRepository.markAsPickedUp(rentalId).onSuccess {
+                    resultMessage.value = "Sewa kamu sekarang berstatus Sedang disewa. Jangan lupa kembalikan sesuai jadwal."
                 }
-            } else {
-                "Sewa kamu sekarang berstatus Sedang disewa. Jangan lupa kembalikan sesuai jadwal."
-            }
-            resultMessage.value = finalMsg
-
-            val result = if (isReturn) {
-                rentalRepository.markAsReturned(rentalId, depositStatus, notes)
-            } else {
-                rentalRepository.markAsPickedUp(rentalId)
             }
 
             result
-                .onSuccess {
-                    isSuccess.value = true
-                }
-                .onFailure { err ->
-                    errorMessage.value = err.message ?: "Gagal memperbarui status sewa"
-                }
+                .onSuccess { isSuccess.value = true }
+                .onFailure { err -> errorMessage.value = err.message ?: "Gagal memperbarui status sewa" }
 
             isUploading.value = false
+        }
+    }
+
+    private suspend fun settleReturn(
+        gear: Gear?,
+        condition: ReturnCondition,
+        missingItems: List<String>,
+        notes: String
+    ): Result<Unit> {
+        val settlement = DepositPolicy.settle(condition, gear?.included.orEmpty(), missingItems)
+        val summary = DepositMessages.returnNotes(condition, settlement, notes)
+        return rentalRepository.markAsReturned(rentalId, settlement.status.name, summary).onSuccess {
+            val balance = saldo.credit(settlement.refund)
+            resultMessage.value = DepositMessages.resultMessage(condition, settlement, balance)
+            val context = getApplication<Application>()
+            DepositNotifier.notify(
+                context,
+                rentalId,
+                DepositMessages.notificationTitle(settlement),
+                DepositMessages.notificationBody(gear?.name ?: "gear", settlement)
+            )
         }
     }
 }

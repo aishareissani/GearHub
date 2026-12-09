@@ -93,7 +93,8 @@ fun ProfileScreen(
     onMyGears: () -> Unit,
     onActivity: () -> Unit,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    heldDeposit: Int = 0
 ) {
     val context = LocalContext.current
     val prefs = remember(currentUser?.email) {
@@ -255,6 +256,13 @@ fun ProfileScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                }
+                if (heldDeposit > 0) {
+                    Text(
+                        "Deposit ditahan: ${formatRupiah(heldDeposit)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

@@ -15,6 +15,8 @@ import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.PriceCalculator
+import org.umn.gearhub.util.SaldoStore
+import org.umn.gearhub.util.formatRupiah
 import java.time.temporal.ChronoUnit
 
 data class ActivityUiState(
@@ -35,7 +37,8 @@ data class ActivityUiState(
 class ActivityViewModel(
     private val rentalRepository: RentalRepository,
     gearRepository: GearRepository,
-    syncScheduler: SyncScheduler
+    syncScheduler: SyncScheduler,
+    private val saldo: SaldoStore
 ) : ViewModel() {
 
     private val feedbackMessage = MutableStateFlow<String?>(null)
@@ -61,11 +64,28 @@ class ActivityViewModel(
         initialValue = ActivityUiState(syncState = syncScheduler.syncIndicatorState.value, isLoading = true)
     )
 
+    init {
+        viewModelScope.launch {
+            rentalRepository.expireUnclaimed()
+                .onSuccess { count ->
+                    if (count > 0) {
+                        saldo.credit(count * PriceCalculator.DEPOSIT)
+                        feedbackMessage.value = "$count sewa tidak diambil sampai tanggal kembali dan dibatalkan otomatis. " +
+                            "Deposit ${formatRupiah(count * PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
+                    }
+                }
+                .onFailure { err -> errorMessage.value = err.message ?: "Gagal memeriksa sewa yang kedaluwarsa" }
+        }
+    }
+
     fun cancelRental(rentalId: Int) {
         viewModelScope.launch {
             errorMessage.value = null
             rentalRepository.cancelRental(rentalId)
-                .onSuccess { feedbackMessage.value = "Sewa dibatalkan (tersimpan lokal & sinkron otomatis)" }
+                .onSuccess {
+                    saldo.credit(PriceCalculator.DEPOSIT)
+                    feedbackMessage.value = "Sewa dibatalkan. Deposit ${formatRupiah(PriceCalculator.DEPOSIT)} dikembalikan ke Saldo GearHub."
+                }
                 .onFailure { err -> errorMessage.value = err.message ?: "Gagal membatalkan sewa" }
         }
     }
