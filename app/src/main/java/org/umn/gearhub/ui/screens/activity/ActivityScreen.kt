@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.EventNote
@@ -87,6 +88,7 @@ import org.umn.gearhub.ui.theme.PillShape
 import org.umn.gearhub.util.BadgeTone
 import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.formatDateRange
+import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.formatRupiah
 import org.umn.gearhub.util.rentalBadge
 import java.time.LocalDate
@@ -136,6 +138,8 @@ fun ActivityScreen(
     var pendingCancelRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingReturnRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingDisputeClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingApproveClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingApproveRefund by rememberSaveable { mutableStateOf(0) }
     var disputeNote by rememberSaveable { mutableStateOf("") }
     var pendingResolveClientId by rememberSaveable { mutableStateOf<String?>(null) }
     var resolveRefundAmount by rememberSaveable { mutableIntStateOf(50_000) }
@@ -297,7 +301,11 @@ fun ActivityScreen(
                                         onConditionClick = { onConditionClick(rental.id) },
                                         onCancelClick = { pendingCancelRentalId = rental.id },
                                         onReturnClick = { pendingReturnRentalId = rental.id },
-                                        onApproveReturnClick = { onReviewReturn(rental.clientId, true, null) },
+                                        onApproveReturnClick = {
+                                            pendingApproveRefund = (rental.depositRefundAmount ?: PriceCalculator.DEPOSIT)
+                                                .coerceIn(0, PriceCalculator.DEPOSIT)
+                                            pendingApproveClientId = rental.clientId
+                                        },
                                         onDisputeReturnClick = {
                                             disputeNote = ""
                                             pendingDisputeClientId = rental.clientId
@@ -333,6 +341,34 @@ fun ActivityScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingCancelRentalId = null }) { Text("Kembali") }
+            }
+        )
+    }
+
+    pendingApproveClientId?.let { clientId ->
+        val compensation = PriceCalculator.DEPOSIT - pendingApproveRefund
+        AlertDialog(
+            onDismissRequest = { pendingApproveClientId = null },
+            title = { Text("Setujui pengembalian?") },
+            text = {
+                Text(
+                    buildString {
+                        append("Deposit ${formatRupiah(pendingApproveRefund)} dikembalikan ke penyewa")
+                        if (compensation > 0) append(" dan ${formatRupiah(compensation)} masuk sebagai kompensasimu")
+                        append(". Pendapatan sewa langsung cair ke Saldo GearHub. Keputusan ini tidak bisa dibatalkan.")
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onReviewReturn(clientId, true, null)
+                        pendingApproveClientId = null
+                    }
+                ) { Text("Setujui") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingApproveClientId = null }) { Text("Cek dulu") }
             }
         )
     }
@@ -472,10 +508,17 @@ private fun RentalCard(
     val statusLabel = when (rental.status) {
         RentalStatus.BERLANGSUNG -> if (overdue) "Terlambat" else "Sedang disewa"
         RentalStatus.MENUNGGU -> "Menunggu"
-        RentalStatus.SELESAI -> "Selesai"
+        RentalStatus.SELESAI -> when {
+            isOwnerView && rental.ownerReview == OwnerReview.PENDING -> "Perlu konfirmasi"
+            rental.ownerReview == OwnerReview.DISPUTED -> "Sengketa"
+            else -> "Selesai"
+        }
         RentalStatus.DIBATALKAN -> "Dibatalkan"
     }
-    val statusColor = if (overdue || cancelled) colors.error else colors.primary
+    val statusColor = when {
+        overdue || cancelled || rental.ownerReview == OwnerReview.DISPUTED -> colors.error
+        else -> colors.primary
+    }
     val subline = when (rental.status) {
         RentalStatus.BERLANGSUNG -> badge.text
         RentalStatus.MENUNGGU -> if (isOwnerView) "Menunggu diambil penyewa" else "Ambil gear lalu lakukan cek kondisi"
@@ -691,9 +734,13 @@ private fun RentalCard(
                     color = colors.surfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp)
                 )
-                Row(
+                val hasInfoRow = !isOwnerView || hasConditionPhotos || !rental.returnNotes.isNullOrBlank()
+                if (hasInfoRow) Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        8.dp,
+                        if (isOwnerView) Alignment.Start else Alignment.End
+                    ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (hasConditionPhotos) {
@@ -702,7 +749,13 @@ private fun RentalCard(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             modifier = Modifier.height(36.dp)
                         ) {
-                            Text("Foto", style = MaterialTheme.typography.labelLarge)
+                            Icon(
+                                Icons.Outlined.PhotoCamera,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Foto kondisi", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                     if (!rental.returnNotes.isNullOrBlank()) {
@@ -713,44 +766,7 @@ private fun RentalCard(
                         ) {
                             Text("Rincian deposit", style = MaterialTheme.typography.labelLarge)
                         }
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (isOwnerView && rental.ownerReview == OwnerReview.PENDING) {
-                        OutlinedButton(
-                            onClick = onDisputeReturnClick,
-                            shape = MaterialTheme.shapes.medium,
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("Sanggah", style = MaterialTheme.typography.labelLarge)
-                        }
-                        FilledTonalButton(
-                            onClick = onApproveReturnClick,
-                            shape = MaterialTheme.shapes.medium,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.secondary,
-                                contentColor = colors.onSecondary
-                            ),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("Setujui", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    if (isOwnerView && rental.ownerReview == OwnerReview.DISPUTED) {
-                        FilledTonalButton(
-                            onClick = onResolveDisputeClick,
-                            shape = MaterialTheme.shapes.medium,
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.secondary,
-                                contentColor = colors.onSecondary
-                            ),
-                            modifier = Modifier.height(36.dp)
-                        ) {
-                            Text("Selesaikan", style = MaterialTheme.typography.labelLarge)
-                        }
+                        if (!isOwnerView) Spacer(Modifier.weight(1f))
                     }
                     if (rental.status == RentalStatus.MENUNGGU && !isOwnerView) {
                         OutlinedButton(
@@ -779,6 +795,52 @@ private fun RentalCard(
                         modifier = Modifier.height(36.dp)
                     ) {
                         Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                if (hasOwnerActions) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = if (hasInfoRow) 12.dp else 0.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (rental.ownerReview == OwnerReview.PENDING) {
+                            OutlinedButton(
+                                onClick = onDisputeReturnClick,
+                                shape = MaterialTheme.shapes.medium,
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                                border = BorderStroke(1.dp, colors.error.copy(alpha = 0.5f)),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text("Sanggah", style = MaterialTheme.typography.labelLarge)
+                            }
+                            FilledTonalButton(
+                                onClick = onApproveReturnClick,
+                                shape = MaterialTheme.shapes.medium,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colors.secondary,
+                                    contentColor = colors.onSecondary
+                                ),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text("Setujui", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        if (rental.ownerReview == OwnerReview.DISPUTED) {
+                            FilledTonalButton(
+                                onClick = onResolveDisputeClick,
+                                shape = MaterialTheme.shapes.medium,
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colors.secondary,
+                                    contentColor = colors.onSecondary
+                                ),
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Text("Selesaikan", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                     }
                 }
             }
@@ -913,7 +975,7 @@ private fun OwnerEarningsCard(earnings: OwnerEarnings) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "${earnings.completedCount} sewa selesai · ${formatRupiah(earnings.upcoming)} akan diterima dari sewa berjalan",
+                "${earnings.completedCount} sewa sudah cair · ${formatRupiah(earnings.upcoming)} menunggu sewa berjalan & konfirmasimu",
                 style = MaterialTheme.typography.bodySmall
             )
         }
