@@ -138,6 +138,12 @@ data class BookingRow(
 }
 
 @Serializable
+data class OwnerViewRow(
+    @SerialName("renter_name") val renterName: String? = null,
+    @SerialName("owner_review") val ownerReview: String? = null
+)
+
+@Serializable
 data class RentalRow(
     val id: Int? = null,
     @SerialName("client_id") val clientId: String? = null,

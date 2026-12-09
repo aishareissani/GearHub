@@ -62,6 +62,7 @@ import org.umn.gearhub.ui.screens.search.SearchScreen
 import org.umn.gearhub.ui.screens.search.SearchViewModel
 import org.umn.gearhub.ui.screens.verification.KTMVerificationScreen
 import org.umn.gearhub.ui.screens.verification.KTMVerificationViewModel
+import org.umn.gearhub.util.SeenIncomingRentalsStore
 import org.umn.gearhub.util.activeLocationOf
 import org.umn.gearhub.util.isGpsActive
 
@@ -220,7 +221,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             onCategoryClick = { category ->
                                 navController.navigate(Routes.search(category.name))
                             },
-                            onBottomNav = onBottomNav
+                            onBottomNav = onBottomNav,
+                            onRefresh = homeViewModel::triggerSync
                         )
                     }
                 }
@@ -258,7 +260,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                                 navController.navigate(Routes.LOCATION) { launchSingleTop = true }
                             },
                             initialCategory = entry.arguments?.getString("category"),
-                            onGearClick = { id -> openGear(id, searchUiState.gears, Routes.SEARCH) }
+                            onGearClick = { id -> openGear(id, searchUiState.gears, Routes.SEARCH) },
+                            onRefresh = container.syncManager::enqueueSync
                         )
                     }
                 }
@@ -276,7 +279,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             userLocation = activeLocation,
                             selectedLocation = selectedLocation,
                             isUsingGPS = gpsActive,
-                            previewGear = previewGear?.takeIf { it.id == gearId }
+                            previewGear = previewGear?.takeIf { it.id == gearId },
+                            currentUserId = currentUserId
                         )
                     }
                 }
@@ -320,7 +324,13 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
 
                 composable(Routes.ACTIVITY) {
                     val activityViewModel = gearHubViewModel { c ->
-                        ActivityViewModel(c.rentalRepository, c.gearRepository, c.syncManager, SaldoStore(c.context))
+                        ActivityViewModel(
+                            c.rentalRepository,
+                            c.gearRepository,
+                            c.syncManager,
+                            SaldoStore(c.context),
+                            SeenIncomingRentalsStore(c.context)
+                        )
                     }
                     val activityUiState by activityViewModel.uiState.collectAsState()
                     ActivityScreen(
@@ -336,7 +346,10 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         onClearMessages = activityViewModel::clearMessages,
                         isVerified = isVerified,
                         onStartVerification = startVerificationHandler,
-                        onBottomNav = onBottomNav
+                        onBottomNav = onBottomNav,
+                        onRefresh = activityViewModel::refresh,
+                        onIncomingSeen = activityViewModel::markIncomingSeen,
+                        onReviewReturn = activityViewModel::reviewReturn
                     )
                 }
                 composable(
@@ -414,7 +427,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             onAddGearClick = { navController.navigate(Routes.ADD_GEAR) { launchSingleTop = true } },
                             onUpdateGear = myGearsViewModel::updateGear,
                             onDeleteGear = myGearsViewModel::deleteGear,
-                            onClearMessages = myGearsViewModel::clearMessages
+                            onClearMessages = myGearsViewModel::clearMessages,
+                            onRefresh = container.syncManager::enqueueSync
                         )
                     }
                 }

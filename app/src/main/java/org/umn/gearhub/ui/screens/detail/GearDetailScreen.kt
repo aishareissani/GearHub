@@ -72,7 +72,8 @@ fun GearDetailScreen(
     userLocation: GPSLocation? = null,
     selectedLocation: String = "",
     isUsingGPS: Boolean = false,
-    previewGear: Gear? = null
+    previewGear: Gear? = null,
+    currentUserId: String? = null
 ) {
     // The tapped card's gear renders while the ViewModel loads, so the photo can morph in.
     val gear = uiState.gear ?: previewGear.takeIf { uiState.isLoading }
@@ -105,9 +106,11 @@ fun GearDetailScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface) {
+                val isOwnGear = currentUserId != null && gear.ownerId == currentUserId
                 PrimaryButton(
-                    text = "Ajukan sewa",
-                    onClick = { onRentClick(gear.id) }
+                    text = if (isOwnGear) "Ini gear milikmu" else "Ajukan sewa",
+                    onClick = { onRentClick(gear.id) },
+                    enabled = !isOwnGear
                 )
             }
         }

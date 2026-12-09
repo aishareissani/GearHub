@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,11 +66,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.DepositStatus
+import org.umn.gearhub.data.model.OwnerReview
+import org.umn.gearhub.util.OwnerEarnings
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.navigation.Routes
+import org.umn.gearhub.ui.components.GearHubRefreshBox
+import org.umn.gearhub.ui.components.RefreshableEmptyState
 import org.umn.gearhub.ui.components.EmptyStateView
 import org.umn.gearhub.ui.components.RentalCardSkeleton
 import org.umn.gearhub.ui.components.SyncStatusChip
@@ -85,7 +91,8 @@ private enum class ActivityTab(val label: String) {
     SEMUA("Semua"),
     AKTIF("Aktif"),
     MENUNGGU("Menunggu"),
-    SELESAI("Selesai")
+    SELESAI("Selesai"),
+    DISEWAKAN("Disewakan")
 }
 
 @Composable
@@ -99,7 +106,10 @@ fun ActivityScreen(
     onBottomNav: (String) -> Unit,
     modifier: Modifier = Modifier,
     isVerified: Boolean = true,
-    onStartVerification: () -> Unit = {}
+    onStartVerification: () -> Unit = {},
+    onRefresh: () -> Unit = {},
+    onIncomingSeen: () -> Unit = {},
+    onReviewReturn: (clientId: String, approve: Boolean, note: String?) -> Unit = { _, _, _ -> }
 ) {
     if (!isVerified) {
         Column(
@@ -176,6 +186,8 @@ fun ActivityScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var pendingCancelRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingReturnRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingDisputeClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var disputeNote by rememberSaveable { mutableStateOf("") }
     val tab = tabs[selectedTab]
 
     val tabRentals = when (tab) {
@@ -185,6 +197,11 @@ fun ActivityScreen(
         ActivityTab.SELESAI -> uiState.rentals.filter {
             it.status == RentalStatus.SELESAI || it.status == RentalStatus.DIBATALKAN
         }
+        ActivityTab.DISEWAKAN -> uiState.incomingRentals
+    }
+    val isOwnerTab = tab == ActivityTab.DISEWAKAN
+    LaunchedEffect(isOwnerTab, uiState.incomingRentals) {
+        if (isOwnerTab) onIncomingSeen()
     }
     val rentals = if (query.isBlank()) {
         tabRentals
@@ -260,48 +277,79 @@ fun ActivityScreen(
                         selectedContentColor = MaterialTheme.colorScheme.onBackground,
                         unselectedContentColor = MaterialTheme.colorScheme.outline,
                         text = {
-                            Text(
-                                item.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
-                            )
+                            val newCount = if (item == ActivityTab.DISEWAKAN) uiState.newIncomingCount else 0
+                            BadgedBox(
+                                badge = { if (newCount > 0) Badge { Text(newCount.toString()) } }
+                            ) {
+                                Text(
+                                    item.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
                         }
                     )
                 }
             }
-            if (uiState.rentals.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
-                Column(
-                    Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    repeat(SKELETON_RENTAL_COUNT) { RentalCardSkeleton() }
-                }
-            } else if (rentals.isEmpty()) {
-                EmptyStateView(
-                    title = emptyMessage(tab),
-                    subtitle = "Sewa gear yang kamu butuhkan dan pantau statusnya di sini.",
-                    icon = Icons.AutoMirrored.Outlined.EventNote,
-                    actionLabel = "Cari gear",
-                    onAction = { onBottomNav(Routes.SEARCH) }
-                )
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    items(rentals, key = { it.clientId.ifBlank { it.id.toString() } }) { rental ->
-                        val gear = uiState.gearsById[rental.gearId]
-                        if (gear != null) {
-                            Box(Modifier.animateItem()) {
-                                RentalCard(
-                                    rental = rental,
-                                    gear = gear,
-                                    total = uiState.totalFor(rental),
-                                    onClick = { onRentalClick(rental.gearId) },
-                                    onConditionClick = { onConditionClick(rental.id) },
-                                    onCancelClick = { pendingCancelRentalId = rental.id },
-                                    onReturnClick = { pendingReturnRentalId = rental.id }
-                                )
+            GearHubRefreshBox(
+                syncState = uiState.syncState,
+                onRefresh = onRefresh,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (!isOwnerTab && uiState.rentals.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        repeat(SKELETON_RENTAL_COUNT) { RentalCardSkeleton() }
+                    }
+                } else if (rentals.isEmpty() && isOwnerTab) {
+                    RefreshableEmptyState {
+                        EmptyStateView(
+                            title = emptyMessage(tab),
+                            subtitle = uiState.incomingError
+                                ?: "Saat orang lain menyewa gear kamu, sewanya muncul di sini. Tarik ke bawah untuk memuat ulang.",
+                            icon = Icons.AutoMirrored.Outlined.EventNote
+                        )
+                    }
+                } else if (rentals.isEmpty()) {
+                    RefreshableEmptyState {
+                        EmptyStateView(
+                            title = emptyMessage(tab),
+                            subtitle = "Sewa gear yang kamu butuhkan dan pantau statusnya di sini.",
+                            icon = Icons.AutoMirrored.Outlined.EventNote,
+                            actionLabel = "Cari gear",
+                            onAction = { onBottomNav(Routes.SEARCH) }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        if (isOwnerTab) {
+                            item(key = "owner_earnings") { OwnerEarningsCard(uiState.ownerEarnings) }
+                        }
+                        items(rentals, key = { it.clientId.ifBlank { it.id.toString() } }) { rental ->
+                            val gear = uiState.gearsById[rental.gearId]
+                            if (gear != null) {
+                                Box(Modifier.animateItem()) {
+                                    RentalCard(
+                                        rental = rental,
+                                        gear = gear,
+                                        total = if (isOwnerTab) uiState.ownerEarningFor(rental) else uiState.totalFor(rental),
+                                        isOwnerView = isOwnerTab,
+                                        onClick = { onRentalClick(rental.gearId) },
+                                        onConditionClick = { onConditionClick(rental.id) },
+                                        onCancelClick = { pendingCancelRentalId = rental.id },
+                                        onReturnClick = { pendingReturnRentalId = rental.id },
+                                        onApproveReturnClick = { onReviewReturn(rental.clientId, true, null) },
+                                        onDisputeReturnClick = {
+                                            disputeNote = ""
+                                            pendingDisputeClientId = rental.clientId
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -326,6 +374,37 @@ fun ActivityScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingCancelRentalId = null }) { Text("Kembali") }
+            }
+        )
+    }
+
+    pendingDisputeClientId?.let { clientId ->
+        AlertDialog(
+            onDismissRequest = { pendingDisputeClientId = null },
+            title = { Text("Sanggah laporan pengembalian?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Deposit penyewa akan ditandai sengketa. Jelaskan kondisi gear yang kamu terima.")
+                    OutlinedTextField(
+                        value = disputeNote,
+                        onValueChange = { disputeNote = it },
+                        placeholder = { Text("Contoh: lensa tergores, tutup lensa hilang") },
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onReviewReturn(clientId, false, disputeNote)
+                        pendingDisputeClientId = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) { Text("Sanggah") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDisputeClientId = null }) { Text("Batal") }
             }
         )
     }
@@ -357,6 +436,7 @@ private fun emptyMessage(tab: ActivityTab) = when (tab) {
     ActivityTab.AKTIF -> "Belum ada sewa yang berlangsung"
     ActivityTab.MENUNGGU -> "Tidak ada sewa yang menunggu"
     ActivityTab.SELESAI -> "Belum ada sewa yang selesai"
+    ActivityTab.DISEWAKAN -> "Gear kamu belum disewa"
 }
 
 @Composable
@@ -367,7 +447,10 @@ private fun RentalCard(
     onClick: () -> Unit,
     onConditionClick: () -> Unit,
     onCancelClick: () -> Unit,
-    onReturnClick: () -> Unit
+    onReturnClick: () -> Unit,
+    isOwnerView: Boolean = false,
+    onApproveReturnClick: () -> Unit = {},
+    onDisputeReturnClick: () -> Unit = {}
 ) {
     val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
     val overdue = badge.tone == BadgeTone.OVERDUE
@@ -383,8 +466,13 @@ private fun RentalCard(
     val statusColor = if (overdue || cancelled) colors.error else colors.primary
     val subline = when (rental.status) {
         RentalStatus.BERLANGSUNG -> badge.text
-        RentalStatus.MENUNGGU -> "Ambil gear lalu lakukan cek kondisi"
-        RentalStatus.SELESAI -> rental.depositStatus?.let { "Sudah dikembalikan · ${it.label}" } ?: "Sudah dikembalikan"
+        RentalStatus.MENUNGGU -> if (isOwnerView) "Menunggu diambil penyewa" else "Ambil gear lalu lakukan cek kondisi"
+        RentalStatus.SELESAI -> when {
+            isOwnerView && rental.ownerReview == OwnerReview.PENDING -> "Dikembalikan · menunggu konfirmasimu"
+            isOwnerView && rental.ownerReview == OwnerReview.APPROVED -> "Dikembalikan · kamu konfirmasi"
+            isOwnerView && rental.ownerReview == OwnerReview.DISPUTED -> "Dikembalikan · kamu sanggah"
+            else -> rental.depositStatus?.let { "Sudah dikembalikan · ${it.label}" } ?: "Sudah dikembalikan"
+        }
         RentalStatus.DIBATALKAN -> rental.depositStatus?.let { "Sewa dibatalkan · ${it.label}" } ?: "Sewa dibatalkan"
     }
     val sublineColor = when {
@@ -426,7 +514,7 @@ private fun RentalCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    gear.ownerName,
+                    if (isOwnerView) "Penyewa: ${rental.renterName ?: "pengguna lain"}" else gear.ownerName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -519,7 +607,7 @@ private fun RentalCard(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Total",
+                            if (isOwnerView) "Pendapatan" else "Total",
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -531,54 +619,102 @@ private fun RentalCard(
                     }
                 }
             }
-            HorizontalDivider(
-                color = colors.surfaceVariant,
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!rental.returnNotes.isNullOrBlank()) {
-                    TextButton(
-                        onClick = { showDepositDetails = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("Rincian deposit", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-                if (rental.status == RentalStatus.MENUNGGU) {
-                    OutlinedButton(
-                        onClick = onCancelClick,
-                        shape = MaterialTheme.shapes.medium,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("Batalkan", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                FilledTonalButton(
-                    onClick = {
-                        when (rental.status) {
-                            RentalStatus.MENUNGGU, RentalStatus.BERLANGSUNG -> onConditionClick()
-                            RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> onClick()
-                        }
-                    },
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = actionContainer,
-                        contentColor = actionContent
-                    ),
-                    modifier = Modifier.height(36.dp)
+            if (!isOwnerView || !rental.returnNotes.isNullOrBlank()) {
+                HorizontalDivider(
+                    color = colors.surfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                    if (!rental.returnNotes.isNullOrBlank()) {
+                        TextButton(
+                            onClick = { showDepositDetails = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Rincian deposit", style = MaterialTheme.typography.labelLarge)
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
+                    if (isOwnerView && rental.ownerReview == OwnerReview.PENDING) {
+                        OutlinedButton(
+                            onClick = onDisputeReturnClick,
+                            shape = MaterialTheme.shapes.medium,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Sanggah", style = MaterialTheme.typography.labelLarge)
+                        }
+                        FilledTonalButton(
+                            onClick = onApproveReturnClick,
+                            shape = MaterialTheme.shapes.medium,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.secondary,
+                                contentColor = colors.onSecondary
+                            ),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Setujui", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (rental.status == RentalStatus.MENUNGGU && !isOwnerView) {
+                        OutlinedButton(
+                            onClick = onCancelClick,
+                            shape = MaterialTheme.shapes.medium,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Text("Batalkan", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    if (!isOwnerView) FilledTonalButton(
+                        onClick = {
+                            when (rental.status) {
+                                RentalStatus.MENUNGGU, RentalStatus.BERLANGSUNG -> onConditionClick()
+                                RentalStatus.SELESAI, RentalStatus.DIBATALKAN -> onClick()
+                            }
+                        },
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = actionContainer,
+                            contentColor = actionContent
+                        ),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun OwnerEarningsCard(earnings: OwnerEarnings) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Pendapatan dari gear kamu", style = MaterialTheme.typography.labelLarge)
+            Text(
+                formatRupiah(earnings.received),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "${earnings.completedCount} sewa selesai · ${formatRupiah(earnings.upcoming)} akan diterima dari sewa berjalan",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }

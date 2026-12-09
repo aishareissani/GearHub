@@ -14,8 +14,12 @@ import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.data.sync.SyncScheduler
+import org.umn.gearhub.util.OwnerEarnings
+import org.umn.gearhub.util.OwnerEarningsCalculator
 import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.SaldoStore
+import org.umn.gearhub.util.SeenIncomingRentalsStore
+import org.umn.gearhub.util.countUnseenIncoming
 import org.umn.gearhub.util.formatRupiah
 import java.time.temporal.ChronoUnit
 
@@ -25,8 +29,18 @@ data class ActivityUiState(
     val syncState: SyncIndicatorState = SyncIndicatorState.Offline,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val incomingRentals: List<Rental> = emptyList(),
+    val incomingError: String? = null,
+    val newIncomingCount: Int = 0
 ) {
+    /** What the owner earns: rental price only, without the renter's service fee and deposit. */
+    fun ownerEarningFor(rental: Rental): Int =
+        OwnerEarningsCalculator.rentalIncome(rental, gearsById[rental.gearId]?.pricePerDay ?: 0)
+
+    val ownerEarnings: OwnerEarnings
+        get() = OwnerEarningsCalculator.summarize(incomingRentals) { gearsById[it.gearId]?.pricePerDay ?: 0 }
+
     fun totalFor(rental: Rental): Int {
         val price = gearsById[rental.gearId]?.pricePerDay ?: 0
         val days = ChronoUnit.DAYS.between(rental.pickupDate, rental.returnDate).toInt().coerceAtLeast(1)
@@ -37,12 +51,16 @@ data class ActivityUiState(
 class ActivityViewModel(
     private val rentalRepository: RentalRepository,
     gearRepository: GearRepository,
-    syncScheduler: SyncScheduler,
-    private val saldo: SaldoStore
+    private val syncScheduler: SyncScheduler,
+    private val saldo: SaldoStore,
+    private val seenIncoming: SeenIncomingRentalsStore
 ) : ViewModel() {
 
     private val feedbackMessage = MutableStateFlow<String?>(null)
     private val errorMessage = MutableStateFlow<String?>(null)
+    private val incomingRentals = MutableStateFlow<List<Rental>>(emptyList())
+    private val incomingError = MutableStateFlow<String?>(null)
+    private val seenIncomingIds = MutableStateFlow(seenIncoming.seen())
 
     val uiState: StateFlow<ActivityUiState> = combine(
         rentalRepository.observeAll(),
@@ -58,6 +76,12 @@ class ActivityViewModel(
             feedbackMessage = feedback,
             errorMessage = error
         )
+    }.combine(combine(incomingRentals, incomingError, seenIncomingIds, ::Triple)) { state, (incoming, incomingErr, seen) ->
+        state.copy(
+            incomingRentals = incoming,
+            incomingError = incomingErr,
+            newIncomingCount = countUnseenIncoming(incoming.map { it.clientId }, seen)
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -65,6 +89,7 @@ class ActivityViewModel(
     )
 
     init {
+        loadIncomingRentals()
         viewModelScope.launch {
             rentalRepository.expireUnclaimed()
                 .onSuccess { count ->
@@ -75,6 +100,46 @@ class ActivityViewModel(
                     }
                 }
                 .onFailure { err -> errorMessage.value = err.message ?: "Gagal memeriksa sewa yang kedaluwarsa" }
+        }
+    }
+
+    fun refresh() {
+        syncScheduler.enqueueSync()
+        loadIncomingRentals()
+    }
+
+    /** Called while the owner views the "Disewakan" tab, clearing its new-rental badge. */
+    fun markIncomingSeen() {
+        val ids = incomingRentals.value.map { it.clientId }
+        if (ids.all { it in seenIncomingIds.value }) return
+        seenIncoming.markSeen(ids)
+        seenIncomingIds.value = seenIncoming.seen()
+    }
+
+    fun reviewReturn(clientId: String, approve: Boolean, note: String? = null) {
+        viewModelScope.launch {
+            errorMessage.value = null
+            rentalRepository.reviewReturn(clientId, approve, note)
+                .onSuccess {
+                    feedbackMessage.value = if (approve) {
+                        "Pengembalian dikonfirmasi. Deposit penyewa diselesaikan sesuai laporan."
+                    } else {
+                        "Laporan pengembalian disanggah. Deposit ditandai sengketa."
+                    }
+                    loadIncomingRentals()
+                }
+                .onFailure { err -> errorMessage.value = err.message ?: "Gagal mengonfirmasi pengembalian" }
+        }
+    }
+
+    private fun loadIncomingRentals() {
+        viewModelScope.launch {
+            rentalRepository.fetchIncomingRentals()
+                .onSuccess { rentals ->
+                    incomingRentals.value = rentals
+                    incomingError.value = null
+                }
+                .onFailure { incomingError.value = "Butuh koneksi internet untuk melihat gear kamu yang disewa" }
         }
     }
 

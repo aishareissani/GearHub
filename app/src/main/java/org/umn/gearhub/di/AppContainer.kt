@@ -54,6 +54,7 @@ class AppContainer(context: Context) {
         bookingDao = database.bookingDao(),
         gearDao = database.gearDao(),
         authRepository = authRepository,
-        syncScheduler = syncManager
+        syncScheduler = syncManager,
+        remoteDataSource = remoteDataSource
     )
 }
