@@ -111,65 +111,6 @@ fun ActivityScreen(
     onIncomingSeen: () -> Unit = {},
     onReviewReturn: (clientId: String, approve: Boolean, note: String?) -> Unit = { _, _, _ -> }
 ) {
-    if (!isVerified) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .statusBarsPadding()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                Icons.Outlined.Shield,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(80.dp)
-            )
-            Spacer(Modifier.height(24.dp))
-            Text(
-                "Verifikasi KTM dulu",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "Fitur ini hanya untuk akun yang sudah terverifikasi.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(32.dp))
-            Button(
-                onClick = onStartVerification,
-                shape = MaterialTheme.shapes.medium,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    "Verifikasi sekarang",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            TextButton(onClick = { onBottomNav(Routes.HOME) }) {
-                Text(
-                    "Kembali ke Beranda",
-                    style = MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.Underline),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-        return
-    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.feedbackMessage, uiState.errorMessage) {
@@ -181,7 +122,10 @@ fun ActivityScreen(
     }
 
     val tabs = ActivityTab.entries
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // KTM verification gates renting only, so an unverified owner lands on the tab they can use.
+    var selectedTab by rememberSaveable {
+        mutableIntStateOf(if (isVerified) 0 else ActivityTab.DISEWAKAN.ordinal)
+    }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var pendingCancelRentalId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -296,7 +240,9 @@ fun ActivityScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.weight(1f)
             ) {
-                if (!isOwnerTab && uiState.rentals.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
+                if (!isVerified && !isOwnerTab) {
+                    KtmVerificationGate(onStartVerification = onStartVerification, onBottomNav = onBottomNav)
+                } else if (!isOwnerTab && uiState.rentals.isEmpty() && isStillLoading(uiState.isLoading, uiState.syncState)) {
                     Column(
                         Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -692,6 +638,69 @@ private fun RentalCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun KtmVerificationGate(
+    onStartVerification: () -> Unit,
+    onBottomNav: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            Icons.Outlined.Shield,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(80.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Text(
+            "Verifikasi KTM dulu",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Fitur ini hanya untuk akun yang sudah terverifikasi.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(32.dp))
+        Button(
+            onClick = onStartVerification,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondary,
+                contentColor = MaterialTheme.colorScheme.onSecondary
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+        ) {
+            Text(
+                "Verifikasi sekarang",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        TextButton(onClick = { onBottomNav(Routes.HOME) }) {
+            Text(
+                "Kembali ke Beranda",
+                style = MaterialTheme.typography.bodyLarge.copy(textDecoration = TextDecoration.Underline),
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
