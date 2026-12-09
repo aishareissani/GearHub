@@ -73,18 +73,19 @@ class DepositPolicyTest {
     }
 
     @Test
-    fun heldAmount_countsActiveAndDisputedRentals() {
+    fun heldAmount_countsActiveRentalsButNotLegacyPreEscrowDisputes() {
         val today = LocalDate.now()
         fun rental(id: Int, status: RentalStatus, deposit: DepositStatus? = null) =
             Rental(id, 1, today, today.plusDays(1), statusOverride = status, depositStatus = deposit)
         val rentals = listOf(
             rental(1, RentalStatus.MENUNGGU),
             rental(2, RentalStatus.BERLANGSUNG),
+            // Legacy pre-escrow return (no owner review): already settled as forfeited, not held.
             rental(3, RentalStatus.SELESAI, DepositStatus.DISPUTED),
             rental(4, RentalStatus.SELESAI, DepositStatus.PARTIAL),
             rental(5, RentalStatus.DIBATALKAN)
         )
-        assertEquals(300_000, DepositPolicy.heldAmount(rentals))
+        assertEquals(200_000, DepositPolicy.heldAmount(rentals))
     }
 
     @Test
