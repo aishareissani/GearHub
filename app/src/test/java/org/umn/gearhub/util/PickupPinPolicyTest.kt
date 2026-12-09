@@ -2,6 +2,7 @@ package org.umn.gearhub.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.umn.gearhub.data.model.LedgerEntryType
@@ -23,6 +24,17 @@ class PickupPinPolicyTest {
         assertFalse(PickupPinPolicy.isValidFormat("48291"))
         assertFalse(PickupPinPolicy.isValidFormat("48291a"))
         assertEquals("482 915", PickupPinPolicy.formatForDisplay("482915"))
+    }
+
+    @Test
+    fun parseRpcRejection_treatsJsonNullAsSuccessAndStringAsRejection() {
+        assertNull(PickupPinPolicy.parseRpcRejection("null"))
+        assertNull(PickupPinPolicy.parseRpcRejection(""))
+        assertNull(PickupPinPolicy.parseRpcRejection(null))
+        assertEquals(
+            "Kode serah-terima salah. Minta kode 6 digit dari pemilik gear.",
+            PickupPinPolicy.parseRpcRejection("\"Kode serah-terima salah. Minta kode 6 digit dari pemilik gear.\"")
+        )
     }
 
     @Test

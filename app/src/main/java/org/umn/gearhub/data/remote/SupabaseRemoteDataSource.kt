@@ -9,6 +9,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
+import org.umn.gearhub.util.PickupPinPolicy
 
 /**
  * Remote data source wrapping Supabase Postgrest (full CRUD) and Storage.
@@ -81,15 +82,15 @@ class SupabaseRemoteDataSource(
      * server's failed-attempt counter persists; that message is rethrown here.
      */
     suspend fun confirmPickup(clientId: String, pickupCode: String, pickupDate: String) {
-        val rejection: String? = client.postgrest.rpc(
+        val result = client.postgrest.rpc(
             "confirm_rental_pickup",
             buildJsonObject {
                 put("p_client_id", clientId)
                 put("p_pickup_code", pickupCode)
                 put("p_pickup_date", pickupDate)
             }
-        ).decodeAs()
-        if (rejection != null) throw IllegalStateException(rejection)
+        )
+        PickupPinPolicy.parseRpcRejection(result.data)?.let { throw IllegalStateException(it) }
     }
 
     /** Owner-only query for bilateral 6-digit pickup PINs; RLS blocks renters from reading this table. */

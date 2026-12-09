@@ -1,5 +1,8 @@
 package org.umn.gearhub.util
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+
 /**
  * Pure validation & display rules for GearHub's bilateral 6-digit pickup PIN.
  * Seeded catalog gears (`ownerId == null`) have no human owner account and skip PIN verification;
@@ -25,6 +28,18 @@ object PickupPinPolicy {
         val lower = errorMessage.lowercase()
         return lower.contains("pgrst202") ||
             lower.contains("could not find the function")
+    }
+
+    /**
+     * Parses the raw `confirm_rental_pickup` response body: JSON `null` (or empty) means success,
+     * a JSON string is the server's rejection message (wrong or rate-limited PIN).
+     */
+    fun parseRpcRejection(rawBody: String?): String? {
+        if (rawBody.isNullOrBlank()) return null
+        val element = runCatching { Json.parseToJsonElement(rawBody) }.getOrNull()
+            ?: return rawBody.trim().takeUnless { it == "null" }
+        val primitive = element as? JsonPrimitive ?: return null
+        return primitive.content.takeIf { primitive.isString && it.isNotBlank() }
     }
 
     /** True when Supabase rejects the submitted 6-digit PIN during verification. */
