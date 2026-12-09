@@ -8,6 +8,7 @@ import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.data.model.WalletLedgerEntry
 import org.umn.gearhub.data.remote.SupabaseRemoteDataSource
+import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.SaldoStore
 
@@ -30,6 +31,12 @@ class WalletRepository(
     fun isServerLedgerActive(): Boolean = saldoStore.isServerLedgerActive()
 
     /**
+     * Pickup PIN is enforced unless the backend explicitly reported the ledger/PIN migration missing,
+     * so a fresh offline device still asks for the PIN instead of queueing a pickup the server rejects.
+     */
+    fun isPickupPinEnforced(): Boolean = !saldoStore.isServerLedgerKnownMissing()
+
+    /**
      * Pulls the authoritative balance from `get_wallet_balance()` and adjusts for unsynced local
      * Saldo checkouts and unsynced local cancellations. Serialized with [refreshMutex] and re-reads
      * once if pending local state shifts mid-flight so stale pre-sync server balances never clobber
@@ -49,6 +56,8 @@ class WalletRepository(
                 .coerceAtLeast(0)
             saldoStore.syncFromServer(effective) ?: effective
         }
+    }.onFailure { err ->
+        if (PickupPinPolicy.isRpcNotDeployed(err.message)) saldoStore.markServerLedgerMissing()
     }
 
     suspend fun fetchLedgerEntries(limit: Long = 30L): Result<List<WalletLedgerEntry>> = runCatching {

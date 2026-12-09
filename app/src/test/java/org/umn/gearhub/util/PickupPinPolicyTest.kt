@@ -33,6 +33,7 @@ class PickupPinPolicyTest {
         assertFalse(PickupPinPolicy.isWrongPinError("SocketTimeoutException"))
 
         assertTrue(PickupPinPolicy.isRpcNotDeployed("PGRST202: Could not find the function public.confirm_rental_pickup"))
+        assertTrue(PickupPinPolicy.isRpcNotDeployed("Could not find the function public.get_wallet_balance without parameters in the schema cache"))
         assertFalse(PickupPinPolicy.isRpcNotDeployed("Kode serah-terima salah."))
     }
 
