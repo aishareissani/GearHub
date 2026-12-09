@@ -40,12 +40,13 @@ object DepositPolicy {
 
     /**
      * Deposit still held in escrow: active rentals (held since payment), returns still waiting for
-     * owner confirmation ([OwnerReview.PENDING]), and unresolved disputes.
+     * owner confirmation ([OwnerReview.PENDING]), and unresolved disputes ([OwnerReview.DISPUTED]).
+     * Returns with no owner review predate escrow and were settled (forfeited) at return time, matching
+     * the server ledger backfill, so they are not held even when their deposit status reads DISPUTED.
      */
     fun heldAmount(rentals: List<Rental>, today: LocalDate = LocalDate.now(), deposit: Int = DEPOSIT): Int =
         rentals.count { rental ->
-            val unresolvedDispute = rental.ownerReview == OwnerReview.DISPUTED ||
-                (rental.ownerReview == null && rental.depositStatus == DepositStatus.DISPUTED)
+            val unresolvedDispute = rental.ownerReview == OwnerReview.DISPUTED
             val pendingReview = rental.status == RentalStatus.SELESAI && rental.ownerReview == OwnerReview.PENDING
             val activeHold = rental.depositStatus == null && !isUnclaimedPastReturn(rental, today) &&
                 (rental.status == RentalStatus.MENUNGGU || rental.status == RentalStatus.BERLANGSUNG)
