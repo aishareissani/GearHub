@@ -1,5 +1,6 @@
 package org.umn.gearhub.data.remote
 
+import org.umn.gearhub.util.PriceCalculator
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.umn.gearhub.data.local.BookingEntity
@@ -145,8 +146,13 @@ data class OwnerViewRow(
     @SerialName("owner_review") val ownerReview: String? = null,
     @SerialName("deposit_refund_amount") val depositRefundAmount: Int? = null,
     @SerialName("pickup_photos") val pickupPhotos: List<String> = emptyList(),
-    @SerialName("return_photos") val returnPhotos: List<String> = emptyList()
-)
+    @SerialName("return_photos") val returnPhotos: List<String> = emptyList(),
+    /** Server-owned: true when the deposit was debited from Saldo (set by 20261211000003). */
+    @SerialName("deposit_from_saldo") val depositFromSaldo: Boolean? = null
+) {
+    /** Saldo amount known to fund this rental's deposit when the local device has no record of it. */
+    fun saldoDepositOrNull(): Int? = if (depositFromSaldo == true) PriceCalculator.DEPOSIT else null
+}
 
 @Serializable
 data class RentalHandoffRow(

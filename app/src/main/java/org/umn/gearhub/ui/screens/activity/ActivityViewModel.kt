@@ -18,6 +18,7 @@ import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.OwnerEarnings
 import org.umn.gearhub.util.OwnerEarningsCalculator
+import org.umn.gearhub.util.DepositPolicy
 import org.umn.gearhub.util.PriceCalculator
 import org.umn.gearhub.util.SaldoStore
 import org.umn.gearhub.util.SeenIncomingRentalsStore
@@ -97,7 +98,10 @@ class ActivityViewModel(
             rentalRepository.expireUnclaimed()
                 .onSuccess { cancelledIds ->
                     val serverLedger = walletRepository.isServerLedgerActive()
-                    val creditedCount = cancelledIds.count { clientId ->
+                    val saldoFundedIds = rentalRepository.observeAll().first()
+                        .filter { it.clientId in cancelledIds && DepositPolicy.isDepositFromSaldo(it) }
+                        .map { it.clientId }
+                    val creditedCount = saldoFundedIds.count { clientId ->
                         val key = "cancel_refund_$clientId"
                         if (serverLedger) saldo.markSettledOnce(key)
                         else saldo.creditOnce(key, PriceCalculator.DEPOSIT) != null
@@ -184,11 +188,17 @@ class ActivityViewModel(
     }
 
     fun cancelRental(rentalId: Int) {
+        val depositFromSaldo = uiState.value.rentals.firstOrNull { it.id == rentalId }
+            ?.let(DepositPolicy::isDepositFromSaldo) ?: true
         viewModelScope.launch {
             errorMessage.value = null
             rentalRepository.cancelRental(rentalId)
                 .onSuccess { clientId ->
                     val key = "cancel_refund_$clientId"
+                    if (!depositFromSaldo) {
+                        feedbackMessage.value = "Sewa dibatalkan."
+                        return@onSuccess
+                    }
                     if (walletRepository.isServerLedgerActive()) {
                         saldo.markSettledOnce(key)
                         walletRepository.refreshBalance()

@@ -66,7 +66,9 @@ data class Rental(
     /** Owner-only 6-digit bilateral handoff PIN fetched from rental_handoffs. */
     val pickupCode: String? = null,
     /** Renter-entered 6-digit PIN waiting to be verified when offline sync runs. */
-    val pendingPickupCode: String? = null
+    val pendingPickupCode: String? = null,
+    /** Amount this device debited from Saldo at booking (deposit or full total); null when unknown. */
+    val paidFromSaldo: Int? = null
 ) {
     val status: RentalStatus
         get() {

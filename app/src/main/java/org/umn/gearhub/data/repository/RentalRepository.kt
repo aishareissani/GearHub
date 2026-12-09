@@ -111,10 +111,11 @@ class RentalRepository(
         val nextNegativeId = minOf(0, rentalDao.minLocalId() ?: 0) - 1
         val now = System.currentTimeMillis()
         val bookedDays = ChronoUnit.DAYS.between(pickup, returnDate).toInt().coerceAtLeast(1)
-        val paidAmount = if (methodId == 1 && gear != null) {
-            gear.pricePerDay * bookedDays + PriceCalculator.SERVICE_FEE + PriceCalculator.DEPOSIT
-        } else {
-            null
+        val paidAmount = gear?.let {
+            PriceCalculator.saldoCharge(
+                methodId,
+                it.pricePerDay * bookedDays + PriceCalculator.SERVICE_FEE + PriceCalculator.DEPOSIT
+            )
         }
 
         val entity = RentalEntity(

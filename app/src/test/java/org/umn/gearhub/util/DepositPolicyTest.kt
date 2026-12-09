@@ -89,6 +89,22 @@ class DepositPolicyTest {
     }
 
     @Test
+    fun heldAmount_skipsExternallyPaidRentalsWithoutSaldoDeposit() {
+        val today = LocalDate.now()
+        val legacyQris = Rental(1, 1, today, today.plusDays(1), paymentMethodId = 2, statusOverride = RentalStatus.BERLANGSUNG)
+        val newQris = legacyQris.copy(id = 2, paidFromSaldo = PriceCalculator.DEPOSIT)
+        val saldo = legacyQris.copy(id = 3, paymentMethodId = PriceCalculator.SALDO_METHOD_ID)
+        assertEquals(200_000, DepositPolicy.heldAmount(listOf(legacyQris, newQris, saldo), today))
+    }
+
+    @Test
+    fun saldoCharge_isFullTotalForSaldoAndDepositOnlyOtherwise() {
+        assertEquals(305_000, PriceCalculator.saldoCharge(PriceCalculator.SALDO_METHOD_ID, 305_000))
+        assertEquals(PriceCalculator.DEPOSIT, PriceCalculator.saldoCharge(2, 305_000))
+        assertEquals(PriceCalculator.DEPOSIT, PriceCalculator.saldoCharge(3, 305_000))
+    }
+
+    @Test
     fun heldAmount_skipsRentalsNeverPickedUpBeforeReturnDate() {
         val today = LocalDate.of(2026, 12, 9)
         val expired = Rental(1, 1, today.minusDays(5), today.minusDays(1), statusOverride = RentalStatus.MENUNGGU)

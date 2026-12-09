@@ -71,7 +71,6 @@ class WalletRepository(
             .filter { entity ->
                 entity.serverId == null &&
                     !entity.deleted &&
-                    entity.paymentMethodId == 1 &&
                     entity.statusOverride != RentalStatus.DIBATALKAN.name
             }
             .sumOf { it.paidAmount ?: 0 }
@@ -79,6 +78,7 @@ class WalletRepository(
             .count { entity ->
                 entity.serverId != null &&
                     !entity.deleted &&
+                    (entity.paymentMethodId == PriceCalculator.SALDO_METHOD_ID || entity.paidAmount != null) &&
                     entity.statusOverride == RentalStatus.DIBATALKAN.name &&
                     entity.depositStatus == DepositStatus.REFUNDED.name
             } * PriceCalculator.DEPOSIT

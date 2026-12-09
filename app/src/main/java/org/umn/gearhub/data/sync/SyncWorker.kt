@@ -380,8 +380,8 @@ class SyncWorker(
         saldoStore: SaldoStore,
         reason: String?
     ) {
-        val refundTotal = if (entity.paymentMethodId == 1) {
-            entity.paidAmount ?: run {
+        val refundTotal = entity.paidAmount ?: if (entity.paymentMethodId == 1) {
+            run {
                 val gear = gearDao.getById(entity.gearId)
                 val days = ChronoUnit.DAYS.between(
                     LocalDate.parse(entity.pickupDate),
@@ -511,7 +511,8 @@ class SyncWorker(
                     row.toEntity(
                         gearClientId = gearClientId,
                         ownerReview = serverMeta.ownerReview,
-                        depositRefundAmount = serverMeta.depositRefundAmount
+                        depositRefundAmount = serverMeta.depositRefundAmount,
+                        paidAmount = serverMeta.saldoDepositOrNull()
                     )
                 } else null
             } else {
@@ -533,7 +534,7 @@ class SyncWorker(
                             gearClientId = local.gearClientId,
                             ownerReview = serverMeta.ownerReview,
                             depositRefundAmount = serverMeta.depositRefundAmount ?: local.depositRefundAmount,
-                            paidAmount = local.paidAmount,
+                            paidAmount = local.paidAmount ?: serverMeta.saldoDepositOrNull(),
                             pendingPickupPhotos = local.pendingPickupPhotos,
                             pendingReturnPhotos = local.pendingReturnPhotos,
                             pendingPickupCode = local.pendingPickupCode,
@@ -609,6 +610,7 @@ class SyncWorker(
             )
         } else if (rental.status == RentalStatus.DIBATALKAN &&
             rental.depositStatus == DepositStatus.REFUNDED &&
+            DepositPolicy.isDepositFromSaldo(rental) &&
             previous != null &&
             previous.statusOverride != RentalStatus.DIBATALKAN.name
         ) {
