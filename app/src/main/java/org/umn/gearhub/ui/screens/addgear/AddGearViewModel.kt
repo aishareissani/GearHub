@@ -43,6 +43,10 @@ class AddGearViewModel(
         _uiState.update { it.copy(isCapturingLocation = false, locationError = message) }
     }
 
+    fun clearCapturedLocation() {
+        _uiState.update { it.copy(capturedLocation = null, locationError = null) }
+    }
+
     fun publishGear(
         name: String,
         category: GearCategory,

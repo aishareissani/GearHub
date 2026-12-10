@@ -472,6 +472,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         onStartLocationCapture = addGearViewModel::startLocationCapture,
                         onLocationCaptured = addGearViewModel::onLocationCaptured,
                         onLocationCaptureFailed = addGearViewModel::onLocationCaptureFailed,
+                        onClearCapturedLocation = addGearViewModel::clearCapturedLocation,
                         onPublished = { id ->
                             previewGear = null
                             sharedOrigin = null

@@ -111,6 +111,8 @@ class GearRepository(
             name = name.trim(),
             pricePerDay = pricePerDay,
             location = location.trim(),
+            latitude = if (location.trim() == existing.location) existing.latitude else null,
+            longitude = if (location.trim() == existing.location) existing.longitude else null,
             description = description,
             availableFrom = availableFrom.toString(),
             availableUntil = availableUntil.toString(),

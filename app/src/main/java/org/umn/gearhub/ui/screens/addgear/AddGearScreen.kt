@@ -89,6 +89,7 @@ fun AddGearScreen(
     onPublished: (gearId: Int) -> Unit,
     onStartLocationCapture: () -> Unit,
     onLocationCaptured: (GPSLocation) -> Unit,
+    onClearCapturedLocation: () -> Unit,
     onLocationCaptureFailed: (String) -> Unit,
     modifier: Modifier = Modifier,
     onHome: () -> Unit = onBack
@@ -115,6 +116,7 @@ fun AddGearScreen(
             onPublish = onPublish,
             onStartLocationCapture = onStartLocationCapture,
             onLocationCaptured = onLocationCaptured,
+            onClearCapturedLocation = onClearCapturedLocation,
             onLocationCaptureFailed = onLocationCaptureFailed,
             modifier = modifier
         )
@@ -190,6 +192,7 @@ private fun AddGearWizard(
     onBack: () -> Unit,
     onStartLocationCapture: () -> Unit,
     onLocationCaptured: (GPSLocation) -> Unit,
+    onClearCapturedLocation: () -> Unit,
     onLocationCaptureFailed: (String) -> Unit,
     onPublish: (
         name: String,
@@ -459,6 +462,7 @@ private fun AddGearWizard(
         LocationSheet(
             selected = location,
             onSelect = {
+                if (it != location) onClearCapturedLocation()
                 location = it
                 showLocationSheet = false
             },
@@ -482,6 +486,7 @@ private fun AddGearScreenPreview() {
             onPublished = {},
             onStartLocationCapture = {},
             onLocationCaptured = {},
+            onClearCapturedLocation = {},
             onLocationCaptureFailed = {}
         )
     }
