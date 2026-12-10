@@ -22,6 +22,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.infowindow.InfoWindow
 import org.osmdroid.views.overlay.Polygon
@@ -127,6 +128,7 @@ private fun showLocation(
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
     }
     mapView.overlays.add(marker)
+    mapView.overlays.add(CopyrightOverlay(mapView.context))
     mapView.controller.setZoom(MAP_ZOOM)
     mapView.controller.setCenter(point)
     marker.showInfoWindow()
