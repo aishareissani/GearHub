@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RentalEntity::class,
         BookingEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(StringListConverters::class)
@@ -80,12 +80,27 @@ abstract class GearHubDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Persists the owner's GPS position on gears so distance uses the real pickup point.
+         */
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val existing = mutableSetOf<String>()
+                db.query("PRAGMA table_info(gears)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) existing += cursor.getString(nameIndex)
+                }
+                if ("latitude" !in existing) db.execSQL("ALTER TABLE gears ADD COLUMN latitude REAL")
+                if ("longitude" !in existing) db.execSQL("ALTER TABLE gears ADD COLUMN longitude REAL")
+            }
+        }
+
         fun create(context: Context): GearHubDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 GearHubDatabase::class.java,
                 DB_NAME
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

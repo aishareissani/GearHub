@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,13 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -44,14 +41,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.ui.components.AuthButton
+import org.umn.gearhub.ui.components.GearHubMap
 import org.umn.gearhub.ui.theme.GearHubTheme
+import org.umn.gearhub.util.areaLocation
 import org.umn.gearhub.util.isWithinCoverage
 import org.umn.gearhub.util.nearestAreaDistanceKm
 import org.umn.gearhub.util.nearestAreaName
@@ -139,7 +137,15 @@ fun LocationScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            MapPlaceholder(label = pendingLocation)
+            val mapGps = locationState.userLocation.takeIf { pendingUseGps }
+            GearHubMap(
+                center = mapGps ?: areaLocation(pendingLocation),
+                markerTitle = if (mapGps != null) "Lokasi kamu" else pendingLocation,
+                accuracyMeters = mapGps?.accuracy ?: 0f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+            )
 
             if (pendingUseGps) {
                 locationState.userLocation?.let { gps ->
@@ -260,50 +266,6 @@ fun LocationScreen(
                     }
                 }
             )
-        }
-    }
-}
-
-@Composable
-private fun MapPlaceholder(label: String) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(220.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 60.dp, y = (-40).dp)
-                .size(180.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-        )
-
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-50).dp, y = 50.dp)
-                .size(160.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f))
-        )
-
-        Column(
-            Modifier.align(Alignment.Center),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                Icons.Default.LocationOn,
-                null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp)
-            )
-
-            Text(label, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

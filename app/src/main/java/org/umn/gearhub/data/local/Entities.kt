@@ -56,7 +56,9 @@ data class GearEntity(
     val images: List<String>,
     val updatedAtMillis: Long,
     val syncState: String,
-    val deleted: Boolean
+    val deleted: Boolean,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     val stableId: Int get() = serverId ?: localId
 
@@ -80,7 +82,9 @@ data class GearEntity(
         clientId = clientId,
         rawImages = images,
         syncState = SyncState.fromString(syncState),
-        updatedAtMillis = updatedAtMillis
+        updatedAtMillis = updatedAtMillis,
+        latitude = latitude,
+        longitude = longitude
     )
 }
 
