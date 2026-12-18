@@ -20,6 +20,7 @@ import org.umn.gearhub.data.sync.SyncConflictResolver
 import org.umn.gearhub.data.sync.SyncScheduler
 import org.umn.gearhub.util.BookingAvailability
 import org.umn.gearhub.util.DepositPolicy
+import org.umn.gearhub.util.PickupDatePolicy
 import org.umn.gearhub.util.PickupPinPolicy
 import org.umn.gearhub.util.PriceCalculator
 import java.time.LocalDate
@@ -165,7 +166,10 @@ class RentalRepository(
         val cleanCode = pickupCode?.let(PickupPinPolicy::sanitizeInput)?.takeIf { it.isNotEmpty() }
         val today = LocalDate.now()
         val currentPickup = LocalDate.parse(existing.pickupDate)
-        val adjustedPickup = if (currentPickup.isAfter(today)) today else currentPickup
+        val otherBookings = bookingDao.getAll()
+            .filter { it.gearId == existing.gearId && it.sourceRentalClientId != existing.clientId }
+            .map { LocalDate.parse(it.startDate)..LocalDate.parse(it.endDate) }
+        val adjustedPickup = PickupDatePolicy.effectivePickupDate(today, currentPickup, otherBookings)
 
         var verifiedRemotely = false
         if (verifyOnlineNow && cleanCode != null && existing.serverId != null) {

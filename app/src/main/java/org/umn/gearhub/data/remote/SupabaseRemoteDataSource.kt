@@ -1,6 +1,7 @@
 package org.umn.gearhub.data.remote
 
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.serialization.json.JsonArray
@@ -82,14 +83,20 @@ class SupabaseRemoteDataSource(
      * server's failed-attempt counter persists; that message is rethrown here.
      */
     suspend fun confirmPickup(clientId: String, pickupCode: String, pickupDate: String) {
-        val result = client.postgrest.rpc(
-            "confirm_rental_pickup",
-            buildJsonObject {
-                put("p_client_id", clientId)
-                put("p_pickup_code", pickupCode)
-                put("p_pickup_date", pickupDate)
-            }
-        )
+        val result = try {
+            client.postgrest.rpc(
+                "confirm_rental_pickup",
+                buildJsonObject {
+                    put("p_client_id", clientId)
+                    put("p_pickup_code", pickupCode)
+                    put("p_pickup_date", pickupDate)
+                }
+            )
+        } catch (e: PostgrestRestException) {
+            // The default message dumps the request URL and auth headers; keep only the server's reason.
+            val prefix = if (e.code == "PGRST202") "PGRST202: " else ""
+            throw IllegalStateException(prefix + e.error, e)
+        }
         PickupPinPolicy.parseRpcRejection(result.data)?.let { throw IllegalStateException(it) }
     }
 
