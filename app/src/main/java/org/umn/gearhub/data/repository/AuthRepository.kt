@@ -7,6 +7,8 @@ import io.github.jan.supabase.auth.exception.AuthErrorCode
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.user.UserInfo
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -75,10 +77,22 @@ class AuthRepository(
         val info = client.auth.currentUserOrNull()
         val email = info?.email ?: prefs.getString(KEY_EMAIL, "").orEmpty()
         val userId = info?.id ?: prefs.getString(KEY_USER_ID, "").orEmpty()
-        val updated = User(name = trimmed, email = email)
+        val updated = User(name = trimmed, email = email, isVerified = prefs.getBoolean(KEY_VERIFIED, false))
         if (userId.isNotBlank()) cacheSession(userId, updated)
         updated
     }.recoverAuthError { null }
+
+    /** Stores the KTM flag on the auth user so it survives reinstalls and other devices. Keeps the name key alongside it. */
+    suspend fun markKtmVerified(): Result<Unit> = runCatching {
+        val name = client.auth.currentUserOrNull()?.userMetadata?.get(NAME_KEY)?.jsonPrimitive?.content
+        client.auth.updateUser {
+            data = buildJsonObject {
+                if (name != null) put(NAME_KEY, name)
+                put(KTM_VERIFIED_KEY, true)
+            }
+        }
+        prefs.edit().putBoolean(KEY_VERIFIED, true).apply()
+    }
 
     suspend fun signOut() {
         clearCachedSession()
@@ -90,6 +104,7 @@ class AuthRepository(
             .putString(KEY_USER_ID, userId)
             .putString(KEY_NAME, user.name)
             .putString(KEY_EMAIL, user.email)
+            .putBoolean(KEY_VERIFIED, user.isVerified)
             .apply()
     }
 
@@ -97,7 +112,7 @@ class AuthRepository(
         val id = prefs.getString(KEY_USER_ID, null) ?: return null
         val email = prefs.getString(KEY_EMAIL, null) ?: return null
         val name = prefs.getString(KEY_NAME, null) ?: email.substringBefore("@")
-        return if (id.isNotBlank() && email.isNotBlank()) User(name = name, email = email) else null
+        return if (id.isNotBlank() && email.isNotBlank()) User(name = name, email = email, isVerified = prefs.getBoolean(KEY_VERIFIED, false)) else null
     }
 
     private fun clearCachedSession() {
@@ -106,7 +121,8 @@ class AuthRepository(
 
     private fun UserInfo.toUser() = User(
         name = userMetadata?.get(NAME_KEY)?.jsonPrimitive?.content ?: email.orEmpty().substringBefore("@"),
-        email = email.orEmpty()
+        email = email.orEmpty(),
+        isVerified = (userMetadata?.get(KTM_VERIFIED_KEY) as? JsonPrimitive)?.booleanOrNull == true
     )
 
     private fun <T> Result<T>.recoverAuthError(message: (AuthErrorCode?) -> String?): Result<T> =
@@ -118,6 +134,8 @@ class AuthRepository(
 
     companion object {
         private const val NAME_KEY = "name"
+        private const val KTM_VERIFIED_KEY = "ktm_verified"
+        private const val KEY_VERIFIED = "ktm_verified"
         private const val PREFS_NAME = "gearhub_auth_cache"
         private const val KEY_USER_ID = "user_id"
         private const val KEY_NAME = "user_name"

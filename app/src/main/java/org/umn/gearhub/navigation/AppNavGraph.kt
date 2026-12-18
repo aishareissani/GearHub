@@ -392,6 +392,9 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         KTMVerificationViewModel(c.mediaRepository)
                     }
                     val verificationUiState by verificationViewModel.uiState.collectAsState()
+                    LaunchedEffect(Unit) {
+                        if (isVerified) navController.popBackStack()
+                    }
                     KTMVerificationScreen(
                         uiState = verificationUiState,
                         onBack = { navController.popBackStack() },
