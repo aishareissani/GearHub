@@ -11,6 +11,7 @@ import org.umn.gearhub.data.model.User
 import org.umn.gearhub.data.repository.AuthRepository
 import org.umn.gearhub.data.repository.RentalRepository
 import org.umn.gearhub.data.sync.SyncScheduler
+import org.umn.gearhub.util.VerificationPolicy
 
 class AuthViewModel(
     context: Context,
@@ -48,7 +49,14 @@ class AuthViewModel(
         val balance = prefs.getInt("balance_${user.email}", 250_000)
         _currentUser.value = user.copy(balance = balance)
         _currentUserId.value = authRepository.currentUserId()
-        _isVerified.value = prefs.getBoolean("verified_${user.email}", false)
+        val localVerified = prefs.getBoolean("verified_${user.email}", false)
+        _isVerified.value = VerificationPolicy.isVerified(user.isVerified, localVerified)
+        if (user.isVerified && !localVerified) {
+            prefs.edit().putBoolean("verified_${user.email}", true).apply()
+        }
+        if (VerificationPolicy.needsServerSync(user.isVerified, localVerified)) {
+            viewModelScope.launch { authRepository.markKtmVerified() }
+        }
         syncScheduler.enqueueSync()
     }
 
@@ -69,6 +77,7 @@ class AuthViewModel(
         if (email != null) {
             prefs.edit().putBoolean("verified_$email", verified).apply()
         }
+        if (verified) viewModelScope.launch { authRepository.markKtmVerified() }
     }
 
     fun logout() {

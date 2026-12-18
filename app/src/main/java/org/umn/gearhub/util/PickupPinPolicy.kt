@@ -10,10 +10,22 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object PickupPinPolicy {
     const val PIN_LENGTH = 6
+    private const val QR_PREFIX = "gearhub:pickup:"
 
     fun requiresPickupPin(gearOwnerId: String?): Boolean = !gearOwnerId.isNullOrBlank()
 
     fun sanitizeInput(raw: String): String = raw.filter(Char::isDigit).take(PIN_LENGTH)
+
+    fun buildQrPayload(rentalId: Int, pin: String): String = "$QR_PREFIX$rentalId:${sanitizeInput(pin)}"
+
+    /** Returns the PIN carried by a pickup QR only when the prefix and rental id match; null otherwise. */
+    fun parseQrPayload(raw: String?, expectedRentalId: Int): String? {
+        val body = raw?.trim()?.takeIf { it.startsWith(QR_PREFIX) }?.removePrefix(QR_PREFIX) ?: return null
+        val parts = body.split(':')
+        if (parts.size != 2) return null
+        if (parts[0].toIntOrNull() != expectedRentalId) return null
+        return parts[1].takeIf(::isValidFormat)
+    }
 
     fun isValidFormat(code: String): Boolean = code.length == PIN_LENGTH && code.all(Char::isDigit)
 

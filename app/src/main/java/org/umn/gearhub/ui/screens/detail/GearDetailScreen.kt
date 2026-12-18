@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.Gear
+import org.umn.gearhub.data.model.Review
+import org.umn.gearhub.util.ReviewPolicy
 import org.umn.gearhub.ui.animation.rememberGearPhotoRequest
 import org.umn.gearhub.ui.animation.sharedGearImage
 import org.umn.gearhub.ui.components.AvailabilityCalendarDialog
@@ -150,7 +152,7 @@ fun GearDetailScreen(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("${gear.rating} (${gear.reviewCount})", style = MaterialTheme.typography.titleMedium)
+                    Text(ReviewPolicy.ratingLabel(gear.rating, gear.reviewCount), style = MaterialTheme.typography.titleMedium)
                 }
 
                 Text(
@@ -214,6 +216,14 @@ fun GearDetailScreen(
             ) {
                 items.forEach { BulletItem(it) }
             }
+
+            HorizontalDivider(
+                Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                thickness = 2.dp
+            )
+
+            ReviewsSection(state = uiState.reviews)
         }
     }
 
@@ -355,6 +365,59 @@ private fun DetailTab(label: String, selected: Boolean, onClick: () -> Unit) {
             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
+    }
+}
+
+@Composable
+private fun ReviewsSection(state: GearReviewsState) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Ulasan", style = MaterialTheme.typography.titleMedium)
+        when {
+            state.isLoading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            state.errorMessage != null -> Text(
+                state.errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            state.reviews.isEmpty() -> Text(
+                "Belum ada ulasan. Jadi penyewa pertama yang mengulas gear ini.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            else -> state.reviews.forEach { ReviewItem(it) }
+        }
+    }
+}
+
+@Composable
+private fun ReviewItem(review: Review) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                review.authorName?.takeIf { it.isNotBlank() } ?: "Penyewa",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f)
+            )
+            ReviewPolicy.dateLabel(review.createdAt)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Row {
+            for (star in 1..5) {
+                Icon(
+                    Icons.Default.Star, null,
+                    tint = if (star <= review.rating) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        review.body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 

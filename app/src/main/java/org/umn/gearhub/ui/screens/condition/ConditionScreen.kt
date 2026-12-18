@@ -43,6 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -66,6 +67,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.umn.gearhub.data.model.DepositStatus
 import org.umn.gearhub.data.model.RentalStatus
 import org.umn.gearhub.ui.components.PrimaryButton
@@ -105,7 +109,7 @@ fun ConditionScreen(
     var condition by rememberSaveable { mutableStateOf(ReturnCondition.GOOD) }
     var notes by rememberSaveable { mutableStateOf("") }
     var pickupCode by rememberSaveable(rentalId) { mutableStateOf("") }
-
+    var qrError by rememberSaveable(rentalId) { mutableStateOf(false) }
     val missingItems = includedItems.filter { checkedMap[it] == false }
     val canConfirm = imageUris.isNotEmpty() && (!requiresPickupPin || PickupPinPolicy.isValidFormat(pickupCode))
 
@@ -114,6 +118,17 @@ fun ConditionScreen(
         onConfirmCondition(imageUris, condition, missingItems, notes, pickupCode)
     }
     val context = LocalContext.current
+    val scanQr: () -> Unit = {
+        val scanner = GmsBarcodeScanning.getClient(
+            context,
+            GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        )
+        scanner.startScan().addOnSuccessListener { barcode ->
+            val pin = PickupPinPolicy.parseQrPayload(barcode.rawValue, uiState.rental?.id ?: rentalId)
+            qrError = pin == null
+            if (pin != null) pickupCode = pin
+        }
+    }
     val notificationPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { submit() }
@@ -432,6 +447,16 @@ fun ConditionScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedButton(onClick = scanQr, modifier = Modifier.fillMaxWidth()) {
+                            Text("Scan QR")
+                        }
+                        if (qrError) {
+                            Text(
+                                "QR tidak cocok dengan sewa ini",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 

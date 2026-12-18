@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.storage.storage
 import org.umn.gearhub.util.PickupPinPolicy
@@ -110,6 +111,46 @@ class SupabaseRemoteDataSource(
             .decodeList<RentalHandoffRow>()
             .associateBy { it.rentalClientId }
     }
+
+    /** Submits a post-rental review through `submit_review`, which derives the target from the caller's role. */
+    suspend fun submitReview(rentalClientId: String, rating: Int, body: String?) {
+        val result = try {
+            client.postgrest.rpc(
+                "submit_review",
+                buildJsonObject {
+                    put("p_rental_client_id", rentalClientId)
+                    put("p_rating", rating)
+                    put("p_body", body)
+                }
+            )
+        } catch (e: PostgrestRestException) {
+            val prefix = if (e.code == "PGRST202") "PGRST202: " else ""
+            throw IllegalStateException(prefix + e.error, e)
+        }
+        PickupPinPolicy.parseRpcRejection(result.data)?.let { throw IllegalStateException(it) }
+    }
+
+    /** Newest reviews written by renters about a gear. */
+    suspend fun fetchGearReviews(gearId: Int, limit: Long = 20L): List<ReviewRow> =
+        client.from("reviews")
+            .select {
+                filter {
+                    eq("gear_id", gearId)
+                    eq("target", "gear")
+                }
+                order("created_at", Order.DESCENDING)
+                limit(limit)
+            }
+            .decodeList()
+
+    /** Rental client ids the given user already reviewed, as renter or as gear owner. */
+    suspend fun fetchReviewedRentalClientIds(authorId: String): List<String> =
+        client.from("reviews")
+            .select(Columns.list("rental_client_id")) {
+                filter { eq("author_id", authorId) }
+            }
+            .decodeList<ReviewedRentalRow>()
+            .map { it.rentalClientId }
 
     /** Authoritative server-side Saldo GearHub computed from append-only public.ledger_entries. */
     suspend fun fetchWalletBalance(): Int =

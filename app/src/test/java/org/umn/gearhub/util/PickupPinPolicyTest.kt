@@ -27,6 +27,20 @@ class PickupPinPolicyTest {
     }
 
     @Test
+    fun parseQrPayload_returnsPinOnlyForMatchingRental() {
+        val payload = PickupPinPolicy.buildQrPayload(42, "482915")
+        assertEquals("gearhub:pickup:42:482915", payload)
+        assertEquals("482915", PickupPinPolicy.parseQrPayload(payload, 42))
+        assertEquals("482915", PickupPinPolicy.parseQrPayload(" $payload\n", 42))
+        assertNull(PickupPinPolicy.parseQrPayload(payload, 43))
+        assertNull(PickupPinPolicy.parseQrPayload("gearhub:return:42:482915", 42))
+        assertNull(PickupPinPolicy.parseQrPayload("gearhub:pickup:42:48291", 42))
+        assertNull(PickupPinPolicy.parseQrPayload("gearhub:pickup:42:482915:9", 42))
+        assertNull(PickupPinPolicy.parseQrPayload("gearhub:pickup:x:482915", 42))
+        assertNull(PickupPinPolicy.parseQrPayload(null, 42))
+    }
+
+    @Test
     fun parseRpcRejection_treatsJsonNullAsSuccessAndStringAsRejection() {
         assertNull(PickupPinPolicy.parseRpcRejection("null"))
         assertNull(PickupPinPolicy.parseRpcRejection(""))

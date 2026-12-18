@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -80,6 +81,7 @@ import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.GearHubRefreshBox
 import org.umn.gearhub.ui.components.RefreshableEmptyState
 import org.umn.gearhub.ui.components.EmptyStateView
+import org.umn.gearhub.ui.components.QrCodeImage
 import org.umn.gearhub.ui.components.RentalCardSkeleton
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.components.isStillLoading
@@ -116,7 +118,8 @@ fun ActivityScreen(
     onRefresh: () -> Unit = {},
     onIncomingSeen: () -> Unit = {},
     onReviewReturn: (clientId: String, approve: Boolean, note: String?) -> Unit = { _, _, _ -> },
-    onResolveDispute: (clientId: String, refundAmount: Int, note: String?) -> Unit = { _, _, _ -> }
+    onResolveDispute: (clientId: String, refundAmount: Int, note: String?) -> Unit = { _, _, _ -> },
+    onSubmitReview: (rentalClientId: String, rating: Int, body: String) -> Unit = { _, _, _ -> }
 ) {
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -142,6 +145,8 @@ fun ActivityScreen(
     var pendingApproveRefund by rememberSaveable { mutableStateOf(0) }
     var disputeNote by rememberSaveable { mutableStateOf("") }
     var pendingResolveClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingReviewClientId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingReviewIsOwner by rememberSaveable { mutableStateOf(false) }
     var resolveRefundAmount by rememberSaveable { mutableIntStateOf(50_000) }
     var resolveNote by rememberSaveable { mutableStateOf("") }
     val tab = tabs[selectedTab]
@@ -314,6 +319,11 @@ fun ActivityScreen(
                                             resolveRefundAmount = 50_000
                                             resolveNote = ""
                                             pendingResolveClientId = rental.clientId
+                                        },
+                                        canReview = uiState.canReview(rental),
+                                        onWriteReviewClick = {
+                                            pendingReviewIsOwner = isOwnerTab
+                                            pendingReviewClientId = rental.clientId
                                         }
                                     )
                                 }
@@ -400,6 +410,17 @@ fun ActivityScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDisputeClientId = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    pendingReviewClientId?.let { clientId ->
+        ReviewDialog(
+            isOwnerReview = pendingReviewIsOwner,
+            onDismiss = { pendingReviewClientId = null },
+            onSubmit = { rating, body ->
+                onSubmitReview(clientId, rating, body)
+                pendingReviewClientId = null
             }
         )
     }
@@ -498,7 +519,9 @@ private fun RentalCard(
     isOwnerView: Boolean = false,
     onApproveReturnClick: () -> Unit = {},
     onDisputeReturnClick: () -> Unit = {},
-    onResolveDisputeClick: () -> Unit = {}
+    onResolveDisputeClick: () -> Unit = {},
+    canReview: Boolean = false,
+    onWriteReviewClick: () -> Unit = {}
 ) {
     val badge = rentalBadge(rental.status, rental.returnDate, LocalDate.now())
     val overdue = badge.tone == BadgeTone.OVERDUE
@@ -726,10 +749,19 @@ private fun RentalCard(
                         )
                     }
                 }
+                var showQr by rememberSaveable(rental.id) { mutableStateOf(false) }
+                TextButton(onClick = { showQr = !showQr }) {
+                    Text(if (showQr) "Sembunyikan QR" else "Tampilkan QR")
+                }
+                if (showQr) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        QrCodeImage(PickupPinPolicy.buildQrPayload(rental.id, rental.pickupCode))
+                    }
+                }
             }
             val hasOwnerActions = isOwnerView &&
                 (rental.ownerReview == OwnerReview.PENDING || rental.ownerReview == OwnerReview.DISPUTED)
-            if (!isOwnerView || !rental.returnNotes.isNullOrBlank() || hasConditionPhotos || hasOwnerActions) {
+            if (!isOwnerView || !rental.returnNotes.isNullOrBlank() || hasConditionPhotos || hasOwnerActions || canReview) {
                 HorizontalDivider(
                     color = colors.surfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -841,6 +873,24 @@ private fun RentalCard(
                                 Text("Selesaikan", style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                    }
+                }
+                if (canReview) {
+                    OutlinedButton(
+                        onClick = onWriteReviewClick,
+                        shape = MaterialTheme.shapes.medium,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (hasInfoRow || hasOwnerActions) 12.dp else 0.dp)
+                            .height(44.dp)
+                    ) {
+                        Icon(Icons.Outlined.StarOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (isOwnerView) "Beri ulasan penyewa" else "Beri ulasan",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                     }
                 }
             }
