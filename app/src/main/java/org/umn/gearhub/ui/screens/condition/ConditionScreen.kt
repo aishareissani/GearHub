@@ -124,7 +124,7 @@ fun ConditionScreen(
             GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
         )
         scanner.startScan().addOnSuccessListener { barcode ->
-            val pin = PickupPinPolicy.parseQrPayload(barcode.rawValue, rentalId)
+            val pin = PickupPinPolicy.parseQrPayload(barcode.rawValue, uiState.rental?.id ?: rentalId)
             qrError = pin == null
             if (pin != null) pickupCode = pin
         }
