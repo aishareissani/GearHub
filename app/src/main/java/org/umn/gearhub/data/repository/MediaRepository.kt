@@ -39,7 +39,7 @@ class MediaRepository(
     }
 
     /**
-     * Uploads any staged local files to Supabase Storage, leaving existing HTTP URLs or drawable names untouched.
+     * Uploads any staged local files to Supabase Storage, leaving existing HTTP URLs untouched.
      */
     suspend fun uploadLocalFilesOrKeepUrls(pathsOrUrls: List<String>, bucket: String): List<String> =
         withContext(Dispatchers.IO) {
