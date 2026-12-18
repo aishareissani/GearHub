@@ -80,6 +80,7 @@ import org.umn.gearhub.navigation.Routes
 import org.umn.gearhub.ui.components.GearHubRefreshBox
 import org.umn.gearhub.ui.components.RefreshableEmptyState
 import org.umn.gearhub.ui.components.EmptyStateView
+import org.umn.gearhub.ui.components.QrCodeImage
 import org.umn.gearhub.ui.components.RentalCardSkeleton
 import org.umn.gearhub.ui.components.SyncStatusChip
 import org.umn.gearhub.ui.components.isStillLoading
@@ -724,6 +725,15 @@ private fun RentalCard(
                             fontWeight = FontWeight.Bold,
                             color = colors.onSecondaryContainer
                         )
+                    }
+                }
+                var showQr by rememberSaveable(rental.id) { mutableStateOf(false) }
+                TextButton(onClick = { showQr = !showQr }) {
+                    Text(if (showQr) "Sembunyikan QR" else "Tampilkan QR")
+                }
+                if (showQr) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        QrCodeImage(PickupPinPolicy.buildQrPayload(rental.id, rental.pickupCode))
                     }
                 }
             }
