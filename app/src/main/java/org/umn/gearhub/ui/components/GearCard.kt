@@ -34,6 +34,7 @@ import coil.compose.AsyncImage
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.ui.animation.rememberGearPhotoRequest
 import org.umn.gearhub.ui.animation.sharedGearImage
+import org.umn.gearhub.util.ReviewPolicy
 import org.umn.gearhub.util.formatRupiah
 
 @Composable
@@ -102,7 +103,7 @@ fun GearCard(
                     modifier = Modifier.size(12.dp)
                 )
                 Text(
-                    " ${gear.rating} (${gear.reviewCount})",
+                    " " + ReviewPolicy.ratingLabel(gear.rating, gear.reviewCount),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
