@@ -13,6 +13,7 @@ import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.repository.ReviewRepository
 import org.umn.gearhub.data.repository.WalletRepository
 import org.umn.gearhub.data.sync.SyncIndicatorState
 import org.umn.gearhub.data.sync.SyncScheduler
@@ -20,6 +21,7 @@ import org.umn.gearhub.util.OwnerEarnings
 import org.umn.gearhub.util.OwnerEarningsCalculator
 import org.umn.gearhub.util.DepositPolicy
 import org.umn.gearhub.util.PriceCalculator
+import org.umn.gearhub.util.ReviewPolicy
 import org.umn.gearhub.util.SaldoStore
 import org.umn.gearhub.util.SeenIncomingRentalsStore
 import org.umn.gearhub.util.countUnseenIncoming
@@ -35,8 +37,15 @@ data class ActivityUiState(
     val isLoading: Boolean = false,
     val incomingRentals: List<Rental> = emptyList(),
     val incomingError: String? = null,
-    val newIncomingCount: Int = 0
+    val newIncomingCount: Int = 0,
+    /** Rentals the signed-in user already reviewed; null until the server answered, so no button shows offline. */
+    val reviewedRentalIds: Set<String>? = null
 ) {
+    fun canReview(rental: Rental): Boolean {
+        val reviewed = reviewedRentalIds ?: return false
+        return ReviewPolicy.canReview(rental, alreadyReviewed = rental.clientId in reviewed)
+    }
+
     /** What the owner earns: rental price only, without the renter's service fee and deposit. */
     fun ownerEarningFor(rental: Rental): Int =
         OwnerEarningsCalculator.rentalIncome(rental, gearsById[rental.gearId]?.pricePerDay ?: 0)
@@ -57,7 +66,8 @@ class ActivityViewModel(
     private val syncScheduler: SyncScheduler,
     private val saldo: SaldoStore,
     private val seenIncoming: SeenIncomingRentalsStore,
-    private val walletRepository: WalletRepository
+    private val walletRepository: WalletRepository,
+    private val reviewRepository: ReviewRepository
 ) : ViewModel() {
 
     private val feedbackMessage = MutableStateFlow<String?>(null)
@@ -65,6 +75,7 @@ class ActivityViewModel(
     private val incomingRentals = MutableStateFlow<List<Rental>>(emptyList())
     private val incomingError = MutableStateFlow<String?>(null)
     private val seenIncomingIds = MutableStateFlow(seenIncoming.seen())
+    private val reviewedRentalIds = MutableStateFlow<Set<String>?>(null)
 
     val uiState: StateFlow<ActivityUiState> = combine(
         rentalRepository.observeAll(),
@@ -86,6 +97,8 @@ class ActivityViewModel(
             incomingError = incomingErr,
             newIncomingCount = countUnseenIncoming(incoming.map { it.clientId }, seen)
         )
+    }.combine(reviewedRentalIds) { state, reviewed ->
+        state.copy(reviewedRentalIds = reviewed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -94,6 +107,7 @@ class ActivityViewModel(
 
     init {
         loadIncomingRentals()
+        loadReviewedRentals()
         viewModelScope.launch {
             rentalRepository.expireUnclaimed()
                 .onSuccess { cancelledIds ->
@@ -121,6 +135,29 @@ class ActivityViewModel(
     fun refresh() {
         syncScheduler.enqueueSync()
         loadIncomingRentals()
+        loadReviewedRentals()
+    }
+
+    fun submitReview(rentalClientId: String, rating: Int, body: String) {
+        viewModelScope.launch {
+            errorMessage.value = null
+            reviewRepository.submitReview(rentalClientId, rating, body)
+                .onSuccess {
+                    reviewedRentalIds.value = reviewedRentalIds.value.orEmpty() + rentalClientId
+                    feedbackMessage.value = "Terima kasih, ulasan kamu sudah terkirim."
+                }
+                .onFailure { err ->
+                    errorMessage.value = ReviewPolicy.userMessage(err)
+                    loadReviewedRentals()
+                }
+        }
+    }
+
+    private fun loadReviewedRentals() {
+        viewModelScope.launch {
+            reviewRepository.fetchReviewedRentalIds()
+                .onSuccess { reviewedRentalIds.value = it }
+        }
     }
 
     /** Called while the owner views the "Disewakan" tab, clearing its new-rental badge. */

@@ -268,7 +268,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                 composable(Routes.DETAIL, gearIdArg) { entry ->
                     val gearId = entry.arguments?.getInt("gearId") ?: return@composable
                     val detailViewModel = gearHubViewModel(key = "detail_$gearId") { c ->
-                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
+                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository, c.reviewRepository)
                     }
                     val detailUiState by detailViewModel.uiState.collectAsState()
                     ProvideNavAnimatedScope(this, origin = sharedOrigin) {
@@ -338,7 +338,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                             c.syncManager,
                             c.saldoStore,
                             SeenIncomingRentalsStore(c.context),
-                            c.walletRepository
+                            c.walletRepository,
+                            c.reviewRepository
                         )
                     }
                     val activityUiState by activityViewModel.uiState.collectAsState()
@@ -359,7 +360,8 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                         onRefresh = activityViewModel::refresh,
                         onIncomingSeen = activityViewModel::markIncomingSeen,
                         onReviewReturn = activityViewModel::reviewReturn,
-                        onResolveDispute = activityViewModel::resolveReturnDispute
+                        onResolveDispute = activityViewModel::resolveReturnDispute,
+                        onSubmitReview = activityViewModel::submitReview
                     )
                 }
                 composable(
@@ -489,7 +491,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
                     val args = entry.arguments
                     val gearId = args?.getInt("gearId") ?: -1
                     val detailViewModel = gearHubViewModel(key = "success_gear_$gearId") { c ->
-                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository)
+                        GearDetailViewModel(gearId, c.gearRepository, c.bookingRepository, c.reviewRepository)
                     }
                     val detailUiState by detailViewModel.uiState.collectAsState()
                     SuccessScreen(

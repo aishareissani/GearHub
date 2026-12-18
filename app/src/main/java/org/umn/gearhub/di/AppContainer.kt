@@ -12,6 +12,7 @@ import org.umn.gearhub.data.repository.BookingRepository
 import org.umn.gearhub.data.repository.GearRepository
 import org.umn.gearhub.data.repository.MediaRepository
 import org.umn.gearhub.data.repository.RentalRepository
+import org.umn.gearhub.data.repository.ReviewRepository
 import org.umn.gearhub.data.repository.WalletRepository
 import org.umn.gearhub.data.sync.ConnectivityObserver
 import org.umn.gearhub.data.sync.SyncManager
@@ -52,6 +53,11 @@ class AppContainer(context: Context) {
     )
 
     val saldoStore: SaldoStore = SaldoStore(appContext)
+
+    val reviewRepository: ReviewRepository = ReviewRepository(
+        remoteDataSource = remoteDataSource,
+        authRepository = authRepository
+    )
 
     val walletRepository: WalletRepository = WalletRepository(
         remoteDataSource = remoteDataSource,

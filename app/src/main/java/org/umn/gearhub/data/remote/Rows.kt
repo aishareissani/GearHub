@@ -12,6 +12,8 @@ import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.model.LedgerEntryType
 import org.umn.gearhub.data.model.Rental
 import org.umn.gearhub.data.model.RentalStatus
+import org.umn.gearhub.data.model.Review
+import org.umn.gearhub.data.model.ReviewTarget
 import org.umn.gearhub.data.model.SyncState
 import org.umn.gearhub.data.model.WalletLedgerEntry
 import org.umn.gearhub.data.sync.SyncConflictResolver
@@ -185,6 +187,34 @@ data class LedgerEntryRow(
         createdAt = createdAt
     )
 }
+
+@Serializable
+data class ReviewRow(
+    val id: Long,
+    @SerialName("rental_client_id") val rentalClientId: String,
+    @SerialName("gear_id") val gearId: Int,
+    @SerialName("author_name") val authorName: String? = null,
+    val target: String,
+    val rating: Int,
+    val body: String? = null,
+    @SerialName("created_at") val createdAt: String
+) {
+    fun toModel(): Review = Review(
+        id = id,
+        rentalClientId = rentalClientId,
+        gearId = gearId,
+        authorName = authorName,
+        target = ReviewTarget.fromString(target),
+        rating = rating,
+        body = body,
+        createdAt = createdAt
+    )
+}
+
+@Serializable
+data class ReviewedRentalRow(
+    @SerialName("rental_client_id") val rentalClientId: String
+)
 
 @Serializable
 data class RentalRow(
