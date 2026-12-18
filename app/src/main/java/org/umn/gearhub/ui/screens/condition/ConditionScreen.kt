@@ -34,8 +34,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -110,6 +112,8 @@ fun ConditionScreen(
     var notes by rememberSaveable { mutableStateOf("") }
     var pickupCode by rememberSaveable(rentalId) { mutableStateOf("") }
     var qrError by rememberSaveable(rentalId) { mutableStateOf(false) }
+    var qrScannedPin by rememberSaveable(rentalId) { mutableStateOf<String?>(null) }
+    val qrScanned = qrScannedPin != null && qrScannedPin == pickupCode
     val missingItems = includedItems.filter { checkedMap[it] == false }
     val canConfirm = imageUris.isNotEmpty() && (!requiresPickupPin || PickupPinPolicy.isValidFormat(pickupCode))
 
@@ -126,7 +130,12 @@ fun ConditionScreen(
         scanner.startScan().addOnSuccessListener { barcode ->
             val pin = PickupPinPolicy.parseQrPayload(barcode.rawValue, uiState.rental?.id ?: rentalId)
             qrError = pin == null
-            if (pin != null) pickupCode = pin
+            if (pin == null) {
+                qrScannedPin = null
+            } else {
+                pickupCode = pin
+                qrScannedPin = pin
+            }
         }
     }
     val notificationPermission = rememberLauncherForActivityResult(
@@ -438,6 +447,15 @@ fun ConditionScreen(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             placeholder = { Text("Contoh: 482915") },
+                            trailingIcon = if (qrScanned) {
+                                {
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = "Kode dari QR",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            } else null,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -448,9 +466,13 @@ fun ConditionScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedButton(onClick = scanQr, modifier = Modifier.fillMaxWidth()) {
-                            Text("Scan QR")
+                            Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (qrScanned) "Scan ulang QR" else "Scan QR")
                         }
-                        if (qrError) {
+                        if (qrScanned) {
+                            QrScanSuccessBanner()
+                        } else if (qrError) {
                             Text(
                                 "QR tidak cocok dengan sewa ini",
                                 style = MaterialTheme.typography.bodySmall,
@@ -647,5 +669,35 @@ private fun ConditionScreenPreview() {
             onConfirmCondition = { _, _, _, _, _ -> },
             onConfirm = {}
         )
+    }
+}
+@Composable
+private fun QrScanSuccessBanner() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Column {
+            Text(
+                "QR berhasil dipindai",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                "Kode serah-terima sudah terisi. Lanjutkan dengan tombol konfirmasi di bawah.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
     }
 }

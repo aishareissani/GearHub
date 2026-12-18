@@ -162,3 +162,72 @@ data class BookingEntity(
         endDate = LocalDate.parse(endDate)
     )
 }
+/**
+ * Read-only cache of rentals other users made on the signed-in owner's gear. The server owns these
+ * rows, so the cache is replaced wholesale on every successful fetch and never pushed back.
+ */
+@Entity(
+    tableName = "incoming_rentals",
+    indices = [Index(value = ["ownerId"])]
+)
+data class IncomingRentalEntity(
+    @PrimaryKey val clientId: String,
+    val ownerId: String,
+    val id: Int,
+    val gearId: Int,
+    val pickupDate: String,
+    val returnDate: String,
+    val paymentMethodId: Int,
+    val status: String?,
+    val updatedAtMillis: Long,
+    val depositStatus: String?,
+    val depositRefundAmount: Int?,
+    val returnNotes: String?,
+    val renterName: String?,
+    val ownerReview: String?,
+    val pickupPhotos: List<String>,
+    val returnPhotos: List<String>,
+    val pickupCode: String?
+) {
+    fun toRental(): Rental = Rental(
+        id = id,
+        gearId = gearId,
+        pickupDate = LocalDate.parse(pickupDate),
+        returnDate = LocalDate.parse(returnDate),
+        clientId = clientId,
+        paymentMethodId = paymentMethodId,
+        statusOverride = RentalStatus.fromStringOrNull(status),
+        syncState = SyncState.SYNCED,
+        updatedAtMillis = updatedAtMillis,
+        depositStatus = DepositStatus.fromStringOrNull(depositStatus),
+        depositRefundAmount = depositRefundAmount,
+        returnNotes = returnNotes,
+        renterName = renterName,
+        ownerReview = OwnerReview.fromStringOrNull(ownerReview),
+        pickupPhotos = pickupPhotos,
+        returnPhotos = returnPhotos,
+        pickupCode = pickupCode
+    )
+
+    companion object {
+        fun from(ownerId: String, rental: Rental) = IncomingRentalEntity(
+            clientId = rental.clientId,
+            ownerId = ownerId,
+            id = rental.id,
+            gearId = rental.gearId,
+            pickupDate = rental.pickupDate.toString(),
+            returnDate = rental.returnDate.toString(),
+            paymentMethodId = rental.paymentMethodId,
+            status = rental.statusOverride?.name,
+            updatedAtMillis = rental.updatedAtMillis,
+            depositStatus = rental.depositStatus?.name,
+            depositRefundAmount = rental.depositRefundAmount,
+            returnNotes = rental.returnNotes,
+            renterName = rental.renterName,
+            ownerReview = rental.ownerReview?.name,
+            pickupPhotos = rental.pickupPhotos,
+            returnPhotos = rental.returnPhotos,
+            pickupCode = rental.pickupCode
+        )
+    }
+}

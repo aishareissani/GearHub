@@ -1,12 +1,15 @@
 package org.umn.gearhub.data.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.umn.gearhub.data.local.BookingDao
 import org.umn.gearhub.data.local.BookingEntity
 import org.umn.gearhub.data.local.GearDao
+import org.umn.gearhub.data.local.IncomingRentalDao
+import org.umn.gearhub.data.local.IncomingRentalEntity
 import org.umn.gearhub.data.local.RentalDao
 import org.umn.gearhub.data.local.RentalEntity
 import org.umn.gearhub.data.model.DepositStatus
@@ -36,6 +39,7 @@ class RentalRepository(
     private val rentalDao: RentalDao,
     private val bookingDao: BookingDao,
     private val gearDao: GearDao,
+    private val incomingRentalDao: IncomingRentalDao,
     private val authRepository: AuthRepository,
     private val syncScheduler: SyncScheduler,
     private val remoteDataSource: SupabaseRemoteDataSource
@@ -49,9 +53,25 @@ class RentalRepository(
     fun observeById(id: Int): Flow<Rental?> =
         rentalDao.observeById(id).map { it?.toRental() }
 
-    /** Online-only: rentals other users made on the signed-in user's gear, including pickup PINs. */
+    /** Cached rentals other users made on the signed-in user's gear; readable offline. */
+    fun observeIncomingRentals(): Flow<List<Rental>> {
+        val ownerId = authRepository.currentUserId() ?: return flowOf(emptyList())
+        return incomingRentalDao.observeByOwner(ownerId)
+            .map { entities -> entities.map(IncomingRentalEntity::toRental) }
+    }
+
+    /**
+     * Fetches rentals other users made on the signed-in user's gear, including pickup PINs, and
+     * replaces the local cache with them. On failure the cache keeps the last synced list.
+     */
     suspend fun fetchIncomingRentals(): Result<List<Rental>> = runCatching {
         val ownerId = authRepository.currentUserId() ?: return@runCatching emptyList()
+        fetchIncomingFromRemote(ownerId).also { rentals ->
+            incomingRentalDao.replaceForOwner(ownerId, rentals.map { IncomingRentalEntity.from(ownerId, it) })
+        }
+    }
+
+    private suspend fun fetchIncomingFromRemote(ownerId: String): List<Rental> {
         val rows = remoteDataSource.fetchIncomingRentals(ownerId)
         val waitingClientIds = rows.mapNotNull { (row, _) ->
             val status = RentalStatus.fromStringOrNull(row.status) ?: RentalStatus.MENUNGGU
@@ -59,7 +79,7 @@ class RentalRepository(
         }
         val handoffs = runCatching { remoteDataSource.fetchOwnerHandoffs(waitingClientIds) }
             .getOrDefault(emptyMap())
-        rows.map { (row, ownerView) ->
+        return rows.map { (row, ownerView) ->
             val clientId = row.resolvedClientId()
             row.toRental().copy(
                 depositStatus = DepositStatus.fromStringOrNull(row.depositStatus),
@@ -345,5 +365,6 @@ class RentalRepository(
     suspend fun clearLocalRentals() {
         rentalDao.clearAll()
         bookingDao.deleteAllLocalRentalBookings()
+        incomingRentalDao.clearAll()
     }
 }

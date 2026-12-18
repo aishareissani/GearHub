@@ -106,6 +106,9 @@ class ActivityViewModel(
     )
 
     init {
+        viewModelScope.launch {
+            rentalRepository.observeIncomingRentals().collect { incomingRentals.value = it }
+        }
         loadIncomingRentals()
         loadReviewedRentals()
         viewModelScope.launch {
@@ -200,11 +203,10 @@ class ActivityViewModel(
         viewModelScope.launch {
             rentalRepository.fetchIncomingRentals()
                 .onSuccess { rentals ->
-                    incomingRentals.value = rentals
                     incomingError.value = null
                     settleOwnerPayouts(rentals)
                 }
-                .onFailure { incomingError.value = "Butuh koneksi internet untuk melihat gear kamu yang disewa" }
+                .onFailure { incomingError.value = "Offline: menampilkan data terakhir yang tersinkron. Tarik ke bawah saat online untuk memperbarui." }
         }
     }
 

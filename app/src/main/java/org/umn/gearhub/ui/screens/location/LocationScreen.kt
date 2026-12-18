@@ -1,5 +1,6 @@
 package org.umn.gearhub.ui.screens.location
 
+import org.umn.gearhub.data.reference.ServiceAreas
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -45,7 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.ui.components.AuthButton
 import org.umn.gearhub.ui.components.GearHubMap
 import org.umn.gearhub.ui.theme.GearHubTheme
@@ -89,7 +89,7 @@ fun LocationScreen(
                         outOfCoverage = false
                     }
                 } else {
-                    pendingLocation = DummyLocations.DEFAULT
+                    pendingLocation = ServiceAreas.DEFAULT
                     pendingUseGps = false
                     outOfCoverage = true
                 }
@@ -164,7 +164,7 @@ fun LocationScreen(
                     Text(
                         "Posisi GPS kamu di luar jangkauan GearHub " +
                                 "(±${"%.0f".format(Locale.US, nearestAreaDistanceKm(gps))} km " +
-                                "dari area terdekat). Lokasi dikembalikan ke ${DummyLocations.DEFAULT}.",
+                                "dari area terdekat). Lokasi dikembalikan ke ${ServiceAreas.DEFAULT}.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -235,7 +235,7 @@ fun LocationScreen(
 
                 Spacer(Modifier.height(8.dp))
 
-                DummyLocations.list.forEach { location ->
+                ServiceAreas.names.forEach { location ->
                     LocationRow(
                         name = location,
                         selected = location == pendingLocation,
@@ -317,7 +317,7 @@ private fun LocationRow(
 private fun LocationScreenPreview() {
     GearHubTheme {
         LocationScreen(
-            selectedLocation = DummyLocations.DEFAULT,
+            selectedLocation = ServiceAreas.DEFAULT,
             locationState = LocationUiState(),
             onDetect = {},
             onBack = {},

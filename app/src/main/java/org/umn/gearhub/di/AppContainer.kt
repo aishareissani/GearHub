@@ -70,6 +70,7 @@ class AppContainer(context: Context) {
         rentalDao = database.rentalDao(),
         bookingDao = database.bookingDao(),
         gearDao = database.gearDao(),
+        incomingRentalDao = database.incomingRentalDao(),
         authRepository = authRepository,
         syncScheduler = syncManager,
         remoteDataSource = remoteDataSource

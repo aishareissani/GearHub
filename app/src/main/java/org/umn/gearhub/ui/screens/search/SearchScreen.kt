@@ -1,5 +1,6 @@
 package org.umn.gearhub.ui.screens.search
 
+import org.umn.gearhub.data.reference.ServiceAreas
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -79,7 +80,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.sync.SyncIndicatorState
@@ -776,7 +776,7 @@ private fun SearchScreenPreview() {
     GearHubTheme {
         SearchScreen(
             uiState = SearchUiState(syncState = SyncIndicatorState.Synced),
-            selectedLocation = DummyLocations.DEFAULT,
+            selectedLocation = ServiceAreas.DEFAULT,
             onLocationClick = {},
             onGearClick = {}
         )

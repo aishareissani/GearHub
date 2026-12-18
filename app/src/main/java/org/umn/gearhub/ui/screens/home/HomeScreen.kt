@@ -1,5 +1,6 @@
 package org.umn.gearhub.ui.screens.home
 
+import org.umn.gearhub.data.reference.ServiceAreas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -57,7 +58,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.umn.gearhub.R
-import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.GearCategory
 import org.umn.gearhub.data.model.RentalStatus
@@ -481,7 +481,7 @@ private fun HomeScreenPreview() {
     GearHubTheme {
         HomeScreen(
             uiState = HomeUiState(syncState = SyncIndicatorState.Synced),
-            selectedLocation = DummyLocations.DEFAULT,
+            selectedLocation = ServiceAreas.DEFAULT,
             onLocationClick = {},
             onGearClick = {},
             onSearchClick = {},

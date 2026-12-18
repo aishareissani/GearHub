@@ -1,5 +1,6 @@
 package org.umn.gearhub.ui.screens.addgear
 
+import org.umn.gearhub.data.reference.ServiceAreas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -26,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.ui.theme.Blue
 import org.umn.gearhub.ui.theme.Darker
 import org.umn.gearhub.util.DateUtils
@@ -79,7 +79,7 @@ internal fun LocationSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val options = DummyLocations.list.ifEmpty { listOf(DummyLocations.DEFAULT) }
+    val options = ServiceAreas.names.ifEmpty { listOf(ServiceAreas.DEFAULT) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
             "Pilih lokasi pengambilan",

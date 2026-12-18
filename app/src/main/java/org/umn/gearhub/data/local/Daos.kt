@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -121,4 +122,26 @@ interface BookingDao {
 
     @Query("UPDATE bookings SET gearId = :newGearId WHERE gearId = :oldGearId")
     suspend fun remapGearId(oldGearId: Int, newGearId: Int)
+}
+
+@Dao
+abstract class IncomingRentalDao {
+    @Query("SELECT * FROM incoming_rentals WHERE ownerId = :ownerId ORDER BY pickupDate DESC")
+    abstract fun observeByOwner(ownerId: String): Flow<List<IncomingRentalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    protected abstract suspend fun insertAll(entities: List<IncomingRentalEntity>)
+
+    @Query("DELETE FROM incoming_rentals WHERE ownerId = :ownerId")
+    protected abstract suspend fun deleteByOwner(ownerId: String)
+
+    @Query("DELETE FROM incoming_rentals")
+    abstract suspend fun clearAll()
+
+    /** Swaps the owner's cached rentals for the server's latest list in one transaction. */
+    @Transaction
+    open suspend fun replaceForOwner(ownerId: String, entities: List<IncomingRentalEntity>) {
+        deleteByOwner(ownerId)
+        insertAll(entities)
+    }
 }

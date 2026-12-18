@@ -1,6 +1,9 @@
-package org.umn.gearhub.data.dummy
+package org.umn.gearhub.data.reference
 
-object DummyAreas {
+/** Areas GearHub serves around UMN, with each area's centroid used as the fallback gear coordinate. */
+object ServiceAreas {
+    const val DEFAULT = "Gading Serpong"
+
     private val coordinates: Map<String, Pair<Double, Double>> = mapOf(
         "BSD City" to Pair(-6.306032, 106.642848),
         "Gading Serpong" to Pair(-6.242492922471885, 106.6203480831786),

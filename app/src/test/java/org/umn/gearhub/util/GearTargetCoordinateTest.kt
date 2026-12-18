@@ -3,7 +3,7 @@ package org.umn.gearhub.util
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.umn.gearhub.data.dummy.DummyAreas
+import org.umn.gearhub.data.reference.ServiceAreas
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.data.model.GearCategory
 import java.time.LocalDate
@@ -42,17 +42,17 @@ class GearTargetCoordinateTest {
     fun `falls back to area centroid when coordinates are null`() {
         val target = gearTargetCoordinate(gear("BSD City"))
 
-        assertEquals(DummyAreas.coordinateOf("BSD City"), target)
+        assertEquals(ServiceAreas.coordinateOf("BSD City"), target)
     }
 
     @Test
     fun `falls back to area centroid when only one coordinate is set`() {
         assertEquals(
-            DummyAreas.coordinateOf("Medang"),
+            ServiceAreas.coordinateOf("Medang"),
             gearTargetCoordinate(gear("Medang", latitude = -6.2)),
         )
         assertEquals(
-            DummyAreas.coordinateOf("Medang"),
+            ServiceAreas.coordinateOf("Medang"),
             gearTargetCoordinate(gear("Medang", longitude = 106.6)),
         )
     }

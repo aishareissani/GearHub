@@ -8,8 +8,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
-import org.umn.gearhub.data.dummy.DummyAreas
-import org.umn.gearhub.data.dummy.DummyLocations
+import org.umn.gearhub.data.reference.ServiceAreas
 import org.umn.gearhub.data.model.GPSLocation
 import org.umn.gearhub.data.model.Gear
 import java.util.Locale
@@ -71,7 +70,7 @@ fun gearTargetCoordinate(gear: Gear): Pair<Double, Double>? {
     return if (latitude != null && longitude != null) {
         Pair(latitude, longitude)
     } else {
-        DummyAreas.coordinateOf(gear.location)
+        ServiceAreas.coordinateOf(gear.location)
     }
 }
 
@@ -90,18 +89,16 @@ fun gearDistanceKm(from: GPSLocation?, gear: Gear): Double =
     if (from == null) gear.distanceKm else distanceKmBetween(from, gear)
 
 fun areaLocation(areaName: String): GPSLocation? =
-    DummyAreas.coordinateOf(areaName)?.let {
+    ServiceAreas.coordinateOf(areaName)?.let {
         GPSLocation(latitude = it.first, longitude = it.second, accuracy = 0f)
     }
 
 private fun nearestAreaEntry(from: GPSLocation): Pair<String, Double>? {
-    val candidates = DummyLocations.list
-        .filter { DummyAreas.coordinateOf(it) != null }
-        .ifEmpty { DummyAreas.names }
+    val candidates = ServiceAreas.names
     val result = FloatArray(1)
     return candidates
         .mapNotNull { name ->
-            DummyAreas.coordinateOf(name)?.let { coordinate ->
+            ServiceAreas.coordinateOf(name)?.let { coordinate ->
                 Location.distanceBetween(
                     from.latitude, from.longitude,
                     coordinate.first, coordinate.second,

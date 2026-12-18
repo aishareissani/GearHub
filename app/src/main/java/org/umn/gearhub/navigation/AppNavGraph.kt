@@ -1,5 +1,6 @@
 package org.umn.gearhub.navigation
 
+import org.umn.gearhub.data.reference.ServiceAreas
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
@@ -27,7 +28,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import org.umn.gearhub.data.dummy.DummyLocations
 import org.umn.gearhub.data.model.Gear
 import org.umn.gearhub.di.appContainer
 import org.umn.gearhub.util.DepositPolicy
@@ -91,7 +91,7 @@ fun AppNavGraph(modifier: Modifier = Modifier) {
 
     val unverifiedHandler: () -> Unit = { navController.navigate(Routes.PROFILE) { launchSingleTop = true } }
     val locationState by locationViewModel.uiState.collectAsState()
-    var selectedLocation by rememberSaveable { mutableStateOf(DummyLocations.DEFAULT) }
+    var selectedLocation by rememberSaveable { mutableStateOf(ServiceAreas.DEFAULT) }
     var previewGear by remember { mutableStateOf<Gear?>(null) }
     var sharedOrigin by rememberSaveable { mutableStateOf<String?>(null) }
     val openGear: (Int, List<Gear>, String) -> Unit = { id, gears, origin ->

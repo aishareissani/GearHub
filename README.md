@@ -12,6 +12,19 @@ Akun demo untuk login:
 - Email: `jane.doe@student.umn.ac.id`
 - Password: `password123`
 
+## Pemenuhan Ketentuan UAS
+| Ketentuan | Implementasi di GearHub | Lokasi kode |
+|---|---|---|
+| A1 Fitur lengkap | Semua layar memakai data Room/Supabase; tidak ada layar yang hanya berisi data dummy. Daftar area layanan dan metode pembayaran adalah data referensi aplikasi | `data/reference/ServiceAreas.kt`, `data/repository/PaymentMethodRepository.kt` |
+| A2 Fitur native + izin | GPS lokasi pickup, kamera foto kondisi gear, OCR KTM (ML Kit), pemindai QR serah-terima, dan notifikasi deposit. Izin diminta saat runtime lengkap dengan penanganan jika ditolak | `util/GPSHelper.kt`, `ui/screens/location/`, `ui/screens/condition/ConditionScreen.kt`, `ui/screens/verification/KTMVerificationScreen.kt`, `ui/components/PickupQr.kt`, `util/DepositNotifier.kt` |
+| A3 CRUD database online | Supabase Postgres (gear, rental, booking, review) dengan RLS: hanya pemilik baris yang bisa mengubah atau menghapus | `data/remote/SupabaseRemoteDataSource.kt`, `supabase/migrations/` |
+| A4 Offline-first | Room sebagai single source of truth, CRUD offline masuk antrean `PENDING_UPSERT`/`PENDING_DELETE`, sinkronisasi otomatis via WorkManager, anti-duplikasi `client_id`, LWW + tombstone, dan `SyncStatusChip`. Daftar *Gear disewa* milik owner di-cache di Room (`incoming_rentals`) sehingga tetap tampil saat offline | `data/sync/`, `data/local/`, `ui/components/SyncStatusChip.kt` |
+| A5 MVVM | Setiap layar punya ViewModel dengan `StateFlow` UI state; repository memisahkan Room dan Supabase; DI manual lewat `AppContainer` | `ui/screens/*/*ViewModel.kt`, `data/repository/`, `di/AppContainer.kt` |
+| A6 Autentikasi & sesi | Supabase Auth email/password; sesi tersimpan sehingga pengguna tetap masuk setelah aplikasi ditutup; logout membersihkan data lokal | `data/repository/AuthRepository.kt`, `ui/screens/auth/AuthViewModel.kt` |
+| A7 Material 3 + state UI | Tema M3 custom, skeleton saat loading, empty state, dan pesan error | `ui/theme/`, `ui/components/Skeleton.kt`, `ui/components/EmptyStateView.kt` |
+
+Bukti otomatis: `sh gradlew testDebugUnitTest` (termasuk `RepeatedSyncIdempotencyTest` yang memastikan sinkronisasi berulang tidak membuat baris duplikat).
+
 ## Pemenuhan Ketentuan UTS
 | Ketentuan | Implementasi di GearHub | Lokasi kode |
 |---|---|---|
@@ -25,14 +38,18 @@ Akun demo untuk login:
 | State management | `remember`/`rememberSaveable` + `mutableStateOf` untuk input, filter, dan loading; `AuthViewModel`, `RentViewModel` (`RentUiState`), dan `PaymentViewModel` untuk state antar layar | `ui/screens/*` |
 | Navigation + argumen | `NavHost`/`NavController` di `AppNavGraph.kt`. Argumen: `gearId` (List → Detail → Sewa), `category` (Beranda → Pencarian), `pickup`/`returnDate` (Sewa → Pembayaran), `methodId` (Pembayaran → Sukses) | `navigation/AppNavGraph.kt`, `navigation/Routes.kt` |
 | Validasi input | Email: `KeyboardType.Email` + format email kampus `.ac.id`. Nomor telepon: `KeyboardType.Number`, hanya angka, diawali `08`, 10–13 digit. Password minimal 8 karakter. Semua field wajib tidak bisa disubmit kosong dan pesan error tampil langsung di bawah field | `util/AuthValidator.kt`, `util/RentValidator.kt` |
-| Dummy data | Data class `Gear`, `Booking`, `User`, `PaymentMethod`. Berisi 10 gear nyata dengan foto, 12 data booking untuk kalender ketersediaan, 3 metode pembayaran, dan 2 akun pengguna | `data/model/`, `data/dummy/` |
+| Dummy data | Data class `Gear`, `Booking`, `User`, `PaymentMethod`. Pada UAS, data dummy diganti data nyata dari Room/Supabase | `data/model/`, `data/reference/` |
 
 ## Struktur Project
 ```
 app/src/main/java/org/umn/gearhub/
 ├── data/
 │   ├── model/        # data class: Gear, Booking, User, PaymentMethod, GearCategory
-│   └── dummy/        # dummy data gear, booking, user, pembayaran, lokasi
+│   ├── local/        # Room: entity, DAO, GearHubDatabase
+│   ├── remote/       # Supabase data source dan row DTO
+│   ├── repository/   # repository offline-first
+│   ├── reference/    # daftar area layanan dan koordinatnya
+│   └── sync/         # SyncManager, SyncWorker, ConnectivityObserver, resolusi konflik
 ├── navigation/       # AppNavGraph (NavHost) dan Routes
 ├── ui/
 │   ├── theme/        # Color, Type, Shape, Theme (Material 3)
@@ -117,6 +134,11 @@ Seluruh tampilan (`HomeScreen`, `SearchScreen`, `GearDetailScreen`, `MyGearsScre
 - **Soft-delete / Tombstone:** Penghapusan baris yang sudah pernah tersinkron menandai baris lokal sebagai `deleted = true` dan `syncState = PENDING_DELETE` (disembunyikan dari query UI) hingga penghapusan di server berhasil. Baris yang dibuat dan dihapus saat offline langsung dihapus secara lokal tanpa menyentuh server.
 
 ### Migrasi Database Supabase
-Jalankan file migrasi berikut secara manual di **Supabase SQL Editor** untuk mengaktifkan kolom sinkronisasi dan policy RLS update/delete:
-- `supabase/migrations/20261203000000_offline_sync.sql`
+Skema server ada di `supabase/migrations/` dan dijalankan berurutan sesuai nama file (dari `20261118000000_init.sql` sampai `20261219000000_rental_reviews.sql`). Terapkan satu file per perintah:
+
+```bash
+supabase db query --linked -f supabase/migrations/<nama_file>.sql
+```
+
+Jangan pakai `supabase db push`, karena riwayat migrasi project diterapkan manual.
 
